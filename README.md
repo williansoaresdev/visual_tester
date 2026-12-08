@@ -3,8 +3,8 @@
 Ambiente local (Windows) para automação de testes de aplicações web, com **dashboard visual em tempo real**.
 Motor: Playwright (Python). Configuração 100% em arquivos JSON.
 
-> **Status:** Fases 1 a 5 concluídas (base, executor Playwright, API + SSE, dashboard visual, webhooks).
-> Falta o acabamento (Fase 6). Veja o [PLANO.md](PLANO.md).
+> **Status:** todas as 6 fases do plano concluídas (base, executor Playwright, API + SSE, dashboard visual,
+> webhooks, acabamento). Ideias futuras estão no final do [PLANO.md](PLANO.md).
 
 ## Dashboard
 
@@ -42,6 +42,14 @@ Um teste com `"reuse_session": true` começa já logado com a sessão gravada po
 Arquivos gerados por projeto em `projects/`: `<slug>.json` (config), `<slug>.history.json` (histórico),
 `<slug>.session.json` (sessão salva) e `<slug>.shots/` (screenshots de falha).
 
+## Exportar e importar projetos
+
+- **Exportar** (botão na página do projeto): baixa `<slug>.json` **sem segredos** (variáveis secretas e URL do webhook
+  saem em branco), seguro para compartilhar. Para incluir tudo: `/api/projects/<slug>/export?secrets=true`.
+- **Importar JSON** (tela de projetos): cria um projeto a partir de um arquivo e abre o editor para você preencher
+  senhas e webhook. Se o nome já existir, o slug ganha sufixo (`-2`).
+- O histórico mantém as últimas 200 execuções; os screenshots das execuções descartadas são apagados.
+
 ## Webhooks (Slack e Teams)
 
 No editor do projeto, escolha o tipo, cole a URL e marque quando notificar (sucesso e/ou falha).
@@ -63,6 +71,7 @@ projeto, status, **tempo total**, passos ok/total, testes ok/total e, se falhou,
 | POST | `/api/projects` | Cria projeto (JSON no formato acima); o slug vem do nome |
 | GET / PUT / DELETE | `/api/projects/{slug}` | Lê, atualiza, exclui (409 se estiver rodando) |
 | POST | `/api/webhook/test` | Envia mensagem de exemplo (`{"type": "slack\|teams", "url": "..."}`) |
+| GET | `/api/projects/{slug}/export` | Baixa o JSON do projeto (sem segredos; `?secrets=true` inclui) |
 | GET | `/api/projects/{slug}/history` | Histórico de execuções |
 | POST | `/api/projects/{slug}/run` | Inicia execução (409 se já houver uma) |
 | POST | `/api/projects/{slug}/stop` | Pede a parada (efetiva ao fim do passo atual) |
@@ -75,9 +84,12 @@ Variáveis marcadas como `secret` voltam como `***` na API; enviar `***` de volt
 
 ## Testes do projeto
 
-Precisam do Chromium (`playwright install chromium`) e rodam contra um site local de demonstração:
+Precisam do Chromium (`playwright install chromium`) e rodam contra um site local de demonstração.
+Todos usam pastas temporárias e não tocam em `projects/`. Para rodar tudo de uma vez:
 
 ```powershell
+python tests\run_all.py        # suíte completa com resumo
+python tests\smoke_core.py     # modelos, storage, variáveis, export (sem navegador)
 python tests\smoke_runner.py   # executor
 python tests\smoke_api.py      # API + SSE (usa pasta temporária, não toca em projects/)
 python tests\smoke_webhook.py  # webhooks Slack/Teams contra um servidor de captura local
@@ -113,6 +125,6 @@ Sem ativar o venv: `.\.venv\Scripts\python.exe visual-tester.py`.
 3. ✅ API + tempo real
 4. ✅ Dashboard
 5. ✅ Webhooks Slack/Teams
-6. Acabamento
+6. ✅ Acabamento (exportar/importar, limpeza de screenshots, suíte de testes)
 
 Detalhes em [PLANO.md](PLANO.md).

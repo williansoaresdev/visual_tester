@@ -90,7 +90,7 @@ Escrita atômica (arquivo temporário + rename) e limite configurável de execu�
 Slack (incoming webhook) e Teams (webhook/Workflows). Mensagem ao final: projeto, status,
 tempo total, passos ok/total e, em caso de falha, qual teste/passo e o erro.
 
-## Fases
+## Fases (todas concluídas)
 
 1. **Base** — estrutura, `requirements.txt`, `.gitignore`, README, `run.bat`, `visual-tester.py` mínimo.
 2. **Núcleo** — modelos, storage, executor Playwright, histórico, sessão salva.

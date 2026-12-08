@@ -4,7 +4,7 @@ import json
 import re
 
 from fastapi import Body, FastAPI, HTTPException
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
 
@@ -115,6 +115,20 @@ def create_app() -> FastAPI:
         if manager.is_running(slug):
             raise HTTPException(409, "Não é possível excluir durante uma execução.")
         storage.delete_project(slug)
+
+    @app.get("/api/projects/{slug}/export")
+    def export_project(slug: str, secrets: bool = False) -> Response:
+        """Baixa o JSON do projeto. Por padrão sem segredos (senhas e URL do webhook em branco)."""
+        _slug_or_404(slug)
+        data = storage.load_project(slug).model_dump(mode="json")
+        if not secrets:
+            for key, var in storage.load_project(slug).resolved_variables().items():
+                if var.secret:
+                    data["variables"][key] = {"value": "", "secret": True}
+            if data.get("webhook"):
+                data["webhook"]["url"] = ""
+        return Response(json.dumps(data, ensure_ascii=False, indent=2), media_type="application/json",
+                        headers={"Content-Disposition": f'attachment; filename="{slug}.json"'})
 
     @app.post("/api/webhook/test")
     def webhook_test(data: dict = Body(...)) -> dict:

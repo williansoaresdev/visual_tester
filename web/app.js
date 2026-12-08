@@ -95,6 +95,8 @@ async function homeView() {
   const grid = h("div", { class: "grid" });
   view.replaceChildren(
     h("div", { class: "page-head" }, h("h1", {}, "Projetos"), h("span", { class: "spacer" }),
+      h("input", { type: "file", id: "import-file", accept: ".json,application/json", style: "display:none", onchange: importProject }),
+      h("button", { class: "btn", onclick: () => document.getElementById("import-file").click() }, "Importar JSON"),
       h("a", { class: "btn primary", href: "#/new" }, "+ Novo projeto")),
     grid
   );
@@ -107,6 +109,17 @@ async function homeView() {
   await load();
   const timer = setInterval(() => load().catch(() => {}), 4000);
   onLeave(() => clearInterval(timer));
+}
+
+async function importProject(e) {
+  const file = e.target.files[0];
+  e.target.value = "";
+  if (!file) return;
+  try {
+    const saved = await api("POST", "/api/projects", JSON.parse(await file.text()));
+    toast("Projeto importado. Revise senhas e webhook, que não vêm no arquivo exportado.", "ok");
+    location.hash = `#/edit/${saved.slug}`;
+  } catch (err) { toast(`Importação falhou: ${err.message}`, "err"); }
 }
 
 function emptyHome() {
@@ -166,6 +179,8 @@ async function projectView(slug) {
       h("span", { class: "spacer" }),
       runBtn, stopBtn,
       h("a", { class: "btn", href: `#/edit/${slug}` }, "Editar"),
+      h("a", { class: "btn", href: `/api/projects/${slug}/export`, download: `${slug}.json`,
+        title: "Baixa o JSON sem senhas nem URL de webhook" }, "Exportar"),
       h("button", { class: "btn danger", onclick: removeProject }, "Excluir")),
     liveBox,
     h("h2", {}, "Histórico"), histBox);

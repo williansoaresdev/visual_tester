@@ -106,6 +106,9 @@ def append_run(slug: str, run: dict, limit: Optional[int] = MAX_HISTORY) -> None
     """Adiciona uma execução (mais recente primeiro) e limita o tamanho."""
     history = load_history(slug)
     history.insert(0, run)
-    if limit:
+    if limit and len(history) > limit:
+        for old in history[limit:]:  # remove os screenshots das execuções descartadas
+            for shot in screenshots_dir(slug).glob(f"{old.get('id')}-*.png"):
+                shot.unlink(missing_ok=True)
         history = history[:limit]
     _atomic_write(history_path(slug), history)
