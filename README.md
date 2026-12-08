@@ -81,7 +81,18 @@ Tipos de passo: `goto`, `wait_for`, `fill`, `select`, `click`, `check`, `press`,
 Seletores aceitos nos passos (Playwright): CSS (`#id`, `.classe`), `text=Entrar`, `[data-testid=x]` e **XPath**
 (qualquer seletor que comece com `//` ou `..`, ou com o prefixo `xpath=`). No JSON, escape as aspas duplas
 (`\"`) ou use aspas simples dentro do XPath: `//*[@id='app']/section[2]/div/a[1]`.
+**Achar por texto:** escrever só `Enviar` no seletor **não funciona** (é lido como CSS, uma tag `<Enviar>`).
+Use o prefixo:
+- `text=Enviar`: elemento que contém o texto (sem diferenciar maiúsculas; aceita texto parcial).
+- `text="Enviar"`: texto exato (com aspas).
+- `button:has-text("Enviar")` / `a:has-text("Enviar")`: só botões / só links (mais seguro quando o texto se repete).
+
+Se vários elementos casarem, vale o **primeiro na ordem do HTML** (mesmo que esteja oculto, caso em que o clique
+espera e dá timeout). Por isso, prefira `button:has-text(...)` ou um seletor mais específico quando o texto aparece em mais de um lugar.
 Um teste com `"reuse_session": true` começa já logado com a sessão gravada por um passo `save_session`.
+Cada teste abre uma aba nova e isolada. Com `"continue_page": true`, o teste **reaproveita a aba do teste
+anterior** (mesma página, sem recarregar), então não precisa de `goto` no início. Se o teste anterior falhou,
+o teste que continua é marcado como falha ("Teste anterior não terminou com sucesso") e seus passos são pulados.
 
 Arquivos gerados por projeto em `projects/`: `<slug>.json` (config), `<slug>.history.json` (histórico),
 `<slug>.session.json` (sessão salva) e `<slug>.shots/` (screenshots de falha).
@@ -142,6 +153,7 @@ python tests\smoke_core.py     # modelos, storage, variáveis, export (sem naveg
 python tests\smoke_runner.py   # executor
 python tests\smoke_screens.py  # espera por passo, screenshots JPEG, retenção, Parar durante espera
 python tests\smoke_schedule.py # agendamento: validação, próximas execuções, fila única, sobreposição, pausa, trava
+python tests\smoke_continue.py  # continue_page: reaproveitar a aba do teste anterior
 python tests\smoke_api.py      # API + SSE (usa pasta temporária, não toca em projects/)
 python tests\smoke_webhook.py  # webhooks Slack/Teams contra um servidor de captura local
 ```

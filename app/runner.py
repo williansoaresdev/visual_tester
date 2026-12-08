@@ -175,16 +175,44 @@ def run_project(
     try:
         with sync_playwright() as pw:
             browser = pw.chromium.launch(headless=project.headless)
+            context = page = None
+            prev_status = None
             try:
                 for ti, test in enumerate(project.tests):
                     if aborted or stop_event.is_set():
                         break
-                    ctx_kwargs = {}
-                    sess = storage.session_path(slug)
-                    if test.reuse_session and sess.exists():
-                        ctx_kwargs["storage_state"] = str(sess)
-                    context = browser.new_context(**ctx_kwargs)
-                    page = context.new_page()
+                    cont = test.continue_page and ti > 0
+                    if cont and prev_status != "success":
+                        # página anterior em estado incerto: não continua
+                        err = "Teste anterior não terminou com sucesso; não há página para continuar."
+                        n = len(test.steps)
+                        emit({"event": "test_start", "test_index": ti, "name": test.name, "steps": n})
+                        tests_out.append({"name": test.name, "status": "failed", "steps_total": n,
+                                          "steps_ok": 0, "steps": [],
+                                          "failed_step": {"index": -1, "type": "continue_page",
+                                                          "name": "continuar página", "error": err,
+                                                          "screenshot": None}})
+                        skipped += n
+                        done += n
+                        emit({"event": "step_fail", "test_index": ti, "step_index": -1,
+                              "type": "continue_page", "name": "continuar página", "error": err,
+                              "screenshot": None, "skipped": n, "done": done, "total": total})
+                        emit({"event": "test_end", "test_index": ti, "name": test.name,
+                              "status": "failed"})
+                        status = "failed"
+                        prev_status = "failed"
+                        if project.stop_on_first_failure:
+                            aborted = True
+                        continue
+                    if not cont or context is None:
+                        if context is not None:
+                            context.close()
+                        ctx_kwargs = {}
+                        sess = storage.session_path(slug)
+                        if test.reuse_session and sess.exists():
+                            ctx_kwargs["storage_state"] = str(sess)
+                        context = browser.new_context(**ctx_kwargs)
+                        page = context.new_page()
                     ctx = {"timeout": project.default_timeout_ms, "slug": slug, "shot_path": shot_path,
                            "quality": project.screenshot_quality, "stop": stop_event,
                            "tag": "", "last_shot": None}
@@ -261,12 +289,16 @@ def run_project(
                               "type": step.type, "name": label, "duration_ms": duration_ms,
                               "done": done, "total": total})
 
-                    context.close()
+                    prev_status = t_rec["status"]
                     tests_out.append(t_rec)
                     emit({"event": "test_end", "test_index": ti, "name": test.name,
                           "status": t_rec["status"]})
             finally:
-                browser.close()
+                try:
+                    if context is not None:
+                        context.close()
+                finally:
+                    browser.close()
     except Exception as exc:  # falha de infraestrutura (ex.: Chromium não instalado)
         status = "error"
         tests_out.append({"name": "(infraestrutura)", "status": "error", "steps_total": 0,

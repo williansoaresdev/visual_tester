@@ -88,6 +88,7 @@ class TestCase(BaseModel):
     __test__ = False  # evita coleta indevida pelo pytest
     name: str
     reuse_session: bool = False
+    continue_page: bool = False
     steps: list[Step] = []
 
 

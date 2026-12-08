@@ -619,6 +619,7 @@ async function editorView(slug) {
       h("div", { class: "test-head" },
         h("input", { type: "text", value: t.name, placeholder: "Nome do teste", oninput: bind(t, "name") }),
         check("Reutilizar sessão salva", t, "reuse_session"),
+        check("Continuar na página do teste anterior", t, "continue_page"),
         h("button", { class: "btn small icon", title: "Subir", onclick: () => move(draft.tests, ti, -1) }, "↑"),
         h("button", { class: "btn small icon", title: "Descer", onclick: () => move(draft.tests, ti, 1) }, "↓"),
         h("button", { class: "btn small icon danger", title: "Remover teste", onclick: () => { if (confirm(`Remover o teste "${t.name}"?`)) { draft.tests.splice(ti, 1); render(); } } }, "✕")),
