@@ -1,15 +1,14 @@
 """Servidor FastAPI: API + arquivos estáticos do dashboard."""
 
-from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
 from . import __version__
 
-BASE_DIR = Path(__file__).resolve().parent.parent
+from .storage import BASE_DIR, PROJECTS_DIR  # noqa: F401  (PROJECTS_DIR reexportado)
+
 WEB_DIR = BASE_DIR / "web"
-PROJECTS_DIR = BASE_DIR / "projects"
 
 
 def create_app() -> FastAPI:

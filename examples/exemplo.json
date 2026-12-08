@@ -1,0 +1,39 @@
+{
+  "name": "Exemplo - Login",
+  "start_url": "https://exemplo.com/login",
+  "headless": false,
+  "default_timeout_ms": 10000,
+  "stop_on_first_failure": false,
+  "webhook": {
+    "type": "slack",
+    "url": "https://hooks.slack.com/services/XXX/YYY/ZZZ",
+    "notify_on": ["success", "failure"]
+  },
+  "variables": {
+    "usuario": "meu.usuario",
+    "senha": { "value": "minha-senha", "secret": true }
+  },
+  "tests": [
+    {
+      "name": "Login e painel",
+      "reuse_session": false,
+      "steps": [
+        { "type": "goto", "url": "{{start_url}}" },
+        { "type": "wait_for", "selector": "#login-form", "name": "Página carregou" },
+        { "type": "fill", "selector": "#user", "value": "{{usuario}}" },
+        { "type": "fill", "selector": "#pass", "value": "{{senha}}" },
+        { "type": "click", "selector": "button[type=submit]" },
+        { "type": "assert_visible", "selector": ".dashboard" },
+        { "type": "save_session" }
+      ]
+    },
+    {
+      "name": "Área logada (reutiliza sessão)",
+      "reuse_session": true,
+      "steps": [
+        { "type": "goto", "url": "https://exemplo.com/painel" },
+        { "type": "assert_text", "selector": "h1", "value": "Painel" }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,257 @@
+"""Executor de testes com Playwright.
+
+Regra: passo falhou -> o teste para (screenshot + motivo). Por padrão os demais
+testes do projeto continuam; com `stop_on_first_failure` a execução inteira para.
+O progresso é emitido por callback `on_event(dict)`.
+"""
+
+import re
+import threading
+import time
+import uuid
+from datetime import datetime, timezone
+from typing import Callable, Optional
+
+from playwright.sync_api import Error as PlaywrightError
+from playwright.sync_api import sync_playwright
+
+from . import storage
+from .models import Project, Step
+
+EventCb = Callable[[dict], None]
+
+
+class StepError(Exception):
+    pass
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def _render(text: Optional[str], variables: dict[str, str]) -> Optional[str]:
+    """Substitui {{nome}} pelas variáveis."""
+    if text is None:
+        return None
+
+    def repl(m: re.Match) -> str:
+        key = m.group(1).strip()
+        if key not in variables:
+            raise StepError(f"Variável não definida: {{{{{key}}}}}")
+        return variables[key]
+
+    return re.sub(r"\{\{\s*([^}]+?)\s*\}\}", repl, text)
+
+
+def _require(step: Step, field: str) -> str:
+    val = getattr(step, field)
+    if val is None or val == "":
+        raise StepError(f"O passo '{step.type}' exige o campo '{field}'.")
+    return val
+
+
+def _exec_step(page, context, step: Step, vars_: dict[str, str], ctx: dict) -> None:
+    timeout = step.timeout_ms or ctx["timeout"]
+    sel = _render(step.selector, vars_)
+    val = _render(step.value, vars_)
+    t = step.type
+
+    if t == "goto":
+        url = _render(step.url or step.value, vars_)
+        if not url:
+            raise StepError("O passo 'goto' exige 'url'.")
+        page.goto(url, timeout=timeout, wait_until="load")
+    elif t == "wait_for":
+        _require(step, "selector")
+        page.wait_for_selector(sel, state="visible", timeout=timeout)
+    elif t == "fill":
+        _require(step, "selector")
+        page.fill(sel, val or "", timeout=timeout)
+    elif t == "select":
+        _require(step, "selector")
+        _require(step, "value")
+        try:
+            page.select_option(sel, label=val, timeout=timeout)
+        except PlaywrightError:
+            page.select_option(sel, value=val, timeout=timeout)
+    elif t == "click":
+        _require(step, "selector")
+        page.click(sel, timeout=timeout)
+    elif t == "check":
+        _require(step, "selector")
+        page.check(sel, timeout=timeout)
+    elif t == "press":
+        _require(step, "value")
+        if sel:
+            page.press(sel, val, timeout=timeout)
+        else:
+            page.keyboard.press(val)
+    elif t == "assert_visible":
+        _require(step, "selector")
+        page.wait_for_selector(sel, state="visible", timeout=timeout)
+    elif t == "assert_text":
+        _require(step, "selector")
+        _require(step, "value")
+        page.wait_for_selector(sel, state="visible", timeout=timeout)
+        deadline = time.monotonic() + timeout / 1000
+        text = ""
+        while True:
+            text = page.inner_text(sel)
+            if val in text:
+                break
+            if time.monotonic() > deadline:
+                raise StepError(f"Texto esperado {val!r} não encontrado em {sel!r} (atual: {text[:120]!r}).")
+            time.sleep(0.1)
+    elif t == "assert_url":
+        _require(step, "value")
+        deadline = time.monotonic() + timeout / 1000
+        while val not in page.url:
+            if time.monotonic() > deadline:
+                raise StepError(f"URL esperada contendo {val!r}, atual: {page.url!r}.")
+            time.sleep(0.1)
+    elif t == "screenshot":
+        path = ctx["shot_path"]("manual")
+        page.screenshot(path=str(path), full_page=True)
+    elif t == "save_session":
+        context.storage_state(path=str(storage.session_path(ctx["slug"])))
+    else:  # pragma: no cover - o Literal já valida
+        raise StepError(f"Tipo de passo desconhecido: {t}")
+
+
+def run_project(
+    slug: str,
+    project: Project,
+    on_event: Optional[EventCb] = None,
+    stop_event: Optional[threading.Event] = None,
+    save_history: bool = True,
+) -> dict:
+    """Executa o projeto e devolve o registro da execução (também gravado no histórico)."""
+    emit = on_event or (lambda e: None)
+    stop_event = stop_event or threading.Event()
+
+    variables = project.resolved_variables()
+    plain = {k: v.value for k, v in variables.items()}
+    plain.setdefault("start_url", project.start_url)
+    secrets = [v.value for v in variables.values() if v.secret and v.value]
+
+    def mask(msg: str) -> str:
+        for s in secrets:
+            msg = msg.replace(s, "***")
+        return msg
+
+    run_id = uuid.uuid4().hex[:12]
+    started = time.monotonic()
+    started_at = _now()
+    total = project.total_steps()
+    shots = storage.screenshots_dir(slug)
+    done = ok = failed = skipped = 0
+    tests_out: list[dict] = []
+    status = "success"
+    aborted = False
+
+    def shot_path(tag: str):
+        shots.mkdir(parents=True, exist_ok=True)
+        return shots / f"{run_id}-{tag}-{int(time.time() * 1000)}.png"
+
+    emit({"event": "run_start", "run_id": run_id, "slug": slug, "total_steps": total,
+          "total_tests": len(project.tests)})
+
+    try:
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(headless=project.headless)
+            try:
+                for ti, test in enumerate(project.tests):
+                    if aborted or stop_event.is_set():
+                        break
+                    ctx_kwargs = {}
+                    sess = storage.session_path(slug)
+                    if test.reuse_session and sess.exists():
+                        ctx_kwargs["storage_state"] = str(sess)
+                    context = browser.new_context(**ctx_kwargs)
+                    page = context.new_page()
+                    ctx = {"timeout": project.default_timeout_ms, "slug": slug, "shot_path": shot_path}
+
+                    t_rec = {"name": test.name, "status": "success", "steps_total": len(test.steps),
+                             "steps_ok": 0, "failed_step": None}
+                    emit({"event": "test_start", "test_index": ti, "name": test.name,
+                          "steps": len(test.steps)})
+
+                    for si, step in enumerate(test.steps):
+                        if stop_event.is_set():
+                            t_rec["status"] = "stopped"
+                            status = "stopped"
+                            aborted = True
+                            skipped += len(test.steps) - si
+                            break
+                        label = step.name or step.type
+                        emit({"event": "step_start", "test_index": ti, "step_index": si,
+                              "type": step.type, "name": label, "done": done, "total": total})
+                        t0 = time.monotonic()
+                        try:
+                            _exec_step(page, context, step, plain, ctx)
+                        except (StepError, PlaywrightError) as exc:
+                            error = mask(str(exc).strip().splitlines()[0] if str(exc).strip() else repr(exc))
+                            shot = None
+                            try:
+                                p = shot_path("fail")
+                                page.screenshot(path=str(p), full_page=True)
+                                shot = p.name
+                            except Exception:
+                                pass
+                            failed += 1
+                            done += 1
+                            t_rec["status"] = "failed"
+                            t_rec["failed_step"] = {"index": si, "type": step.type, "name": label,
+                                                    "error": error, "screenshot": shot}
+                            remaining = len(test.steps) - si - 1
+                            skipped += remaining
+                            done += remaining  # pulados contam no progresso
+                            emit({"event": "step_fail", "test_index": ti, "step_index": si,
+                                  "type": step.type, "name": label, "error": error,
+                                  "screenshot": shot, "skipped": remaining,
+                                  "done": done, "total": total})
+                            status = "failed"
+                            if project.stop_on_first_failure:
+                                aborted = True
+                            break
+                        ok += 1
+                        done += 1
+                        t_rec["steps_ok"] += 1
+                        emit({"event": "step_ok", "test_index": ti, "step_index": si,
+                              "type": step.type, "name": label,
+                              "duration_ms": int((time.monotonic() - t0) * 1000),
+                              "done": done, "total": total})
+
+                    context.close()
+                    tests_out.append(t_rec)
+                    emit({"event": "test_end", "test_index": ti, "name": test.name,
+                          "status": t_rec["status"]})
+            finally:
+                browser.close()
+    except Exception as exc:  # falha de infraestrutura (ex.: Chromium não instalado)
+        status = "error"
+        tests_out.append({"name": "(infraestrutura)", "status": "error", "steps_total": 0,
+                          "steps_ok": 0,
+                          "failed_step": {"index": -1, "type": "launch",
+                                          "name": "iniciar navegador",
+                                          "error": mask(str(exc).strip().splitlines()[0] if str(exc).strip() else repr(exc)),
+                                          "screenshot": None}})
+
+    if stop_event.is_set() and status == "success":
+        status = "stopped"
+
+    run = {
+        "id": run_id,
+        "started_at": started_at,
+        "finished_at": _now(),
+        "duration_s": round(time.monotonic() - started, 2),
+        "status": status,
+        "totals": {"steps_total": total, "steps_ok": ok, "steps_failed": failed,
+                   "steps_skipped": skipped, "tests_total": len(project.tests),
+                   "tests_ok": sum(1 for t in tests_out if t["status"] == "success")},
+        "tests": tests_out,
+    }
+    if save_history:
+        storage.append_run(slug, run)
+    emit({"event": "run_end", "run": run})
+    return run

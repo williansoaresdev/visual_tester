@@ -3,8 +3,8 @@
 Ambiente local (Windows) para automação de testes de aplicações web, com **dashboard visual em tempo real**.
 Motor: Playwright (Python). Configuração 100% em arquivos JSON.
 
-> **Status:** Fase 1 concluída (base do projeto). O servidor sobe e mostra uma página de status;
-> executor de testes e dashboard completo vêm nas próximas fases. Veja o [PLANO.md](PLANO.md).
+> **Status:** Fases 1 e 2 concluídas (base + núcleo de execução). O executor Playwright já roda
+> projetos via código; API, tempo real e dashboard completo vêm nas próximas fases. Veja o [PLANO.md](PLANO.md).
 
 ## O que vai fazer
 
@@ -20,6 +20,23 @@ Motor: Playwright (Python). Configuração 100% em arquivos JSON.
 
 Cada projeto é um arquivo em `projects/` (`<slug>.json`, `<slug>.history.json`). A pasta `projects/`
 **não é versionada** (webhooks, senhas e sessões ficam só na sua máquina). Exemplos sem segredos ficarão em `examples/`.
+
+## Formato do projeto
+
+Veja [examples/exemplo.json](examples/exemplo.json). Cada projeto tem `tests`, e cada teste uma lista de `steps`.
+Tipos de passo: `goto`, `wait_for`, `fill`, `select`, `click`, `check`, `press`, `assert_visible`,
+`assert_text`, `assert_url`, `screenshot`, `save_session`. Use `{{variavel}}` para valores definidos em
+`variables` (`{{start_url}}` já existe); variáveis com `"secret": true` são mascaradas nas mensagens de erro.
+Um teste com `"reuse_session": true` começa já logado com a sessão gravada por um passo `save_session`.
+
+Arquivos gerados por projeto em `projects/`: `<slug>.json` (config), `<slug>.history.json` (histórico),
+`<slug>.session.json` (sessão salva) e `<slug>.shots/` (screenshots de falha).
+
+## Testes do projeto
+
+```powershell
+python tests\smoke_runner.py   # roda o executor contra um site local de demonstração (precisa do Chromium)
+```
 
 ## Como rodar
 
@@ -47,7 +64,7 @@ Sem ativar o venv: `.\.venv\Scripts\python.exe visual-tester.py`.
 ## Roadmap
 
 1. ✅ Base (estrutura, venv, launcher)
-2. Núcleo (executor Playwright, histórico, sessão)
+2. ✅ Núcleo (executor Playwright, histórico, sessão)
 3. API + tempo real
 4. Dashboard
 5. Webhooks Slack/Teams

@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head><meta charset="utf-8"><title>Demo</title></head>
+<body>
+  <form id="login-form">
+    <input id="user" placeholder="usuario">
+    <input id="pass" type="password" placeholder="senha">
+    <select id="perfil"><option value="adm">Administrador</option><option value="usr">Usuário</option></select>
+    <label><input id="lembrar" type="checkbox"> Lembrar</label>
+    <button type="submit" id="entrar">Entrar</button>
+  </form>
+  <div id="painel" class="dashboard" style="display:none"></div>
+  <script>
+    document.getElementById("login-form").addEventListener("submit", e => {
+      e.preventDefault();
+      const p = document.getElementById("painel");
+      p.textContent = "Bem-vindo, " + document.getElementById("user").value +
+        " (" + document.getElementById("perfil").value + ")";
+      p.style.display = "block";
+      history.pushState({}, "", "#logado");
+    });
+  </script>
+</body>
+</html>
