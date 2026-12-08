@@ -1,4 +1,8 @@
-# Visual Tester
+<p align="center">
+  <img src="web/img/splash.webp" alt="Visual Tester" width="640">
+</p>
+
+<h1 align="center">Visual Tester</h1>
 
 Ambiente local (Windows) para automação de testes de aplicações web, com **dashboard visual em tempo real**.
 Motor: Playwright (Python). Configuração 100% em arquivos JSON.
