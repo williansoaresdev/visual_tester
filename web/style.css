@@ -154,6 +154,16 @@ h2 { font-size: 1.05rem; margin: 28px 0 12px; }
 .ss-thumbs img.on { border-color: var(--accent); opacity: 1; }
 .ss-thumbs img:hover { opacity: 1; }
 
+.hidden { display: none !important; }
+.pill { background: #fbbf2418; color: var(--run); border: 1px solid #fbbf2455; border-radius: 999px; padding: 4px 12px;
+  font: inherit; font-size: .8rem; font-weight: 600; cursor: pointer; margin-right: 10px; }
+.pill:hover { border-color: var(--run); }
+.pill.paused { background: #64708f33; color: #aab4d0; border-color: var(--skip); }
+.badge.queued { background: #6c8cff22; color: var(--accent); }
+.badge.queued .dot { animation: pulse 1s infinite; }
+.badge.skipped { background: #64708f33; color: #aab4d0; }
+.bar.queued > i { background: var(--accent); opacity: .4; }
+.days { display: flex; gap: 10px; flex-wrap: wrap; }
 .wh { font-size: .8rem; margin-left: 4px; cursor: help; }
 .wh.bad { color: var(--fail); }
 

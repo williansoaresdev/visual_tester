@@ -10,7 +10,8 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-SUITE = ["smoke_core.py", "smoke_runner.py", "smoke_screens.py", "smoke_api.py", "smoke_webhook.py"]
+SUITE = ["smoke_core.py", "smoke_runner.py", "smoke_screens.py", "smoke_api.py", "smoke_webhook.py",
+         "smoke_schedule.py"]
 
 
 def main() -> int:

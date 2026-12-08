@@ -8,9 +8,13 @@ from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
 
+from contextlib import asynccontextmanager
+
 from . import __version__, notifier, storage
-from .models import Project, Variable, is_valid_slug, slugify
+from .events import bus
+from .models import Project, Schedule, Variable, is_valid_slug, slugify
 from .runs import manager
+from .scheduler import next_times, scheduler
 from .storage import BASE_DIR, PROJECTS_DIR  # noqa: F401  (PROJECTS_DIR reexportado)
 
 WEB_DIR = BASE_DIR / "web"
@@ -56,7 +60,7 @@ def _summary(slug: str) -> dict:
         project = storage.load_project(slug)
     except Exception as exc:  # JSON inválido não derruba a listagem
         return {"slug": slug, "name": slug, "error": f"Projeto inválido: {exc}"}
-    history = storage.load_history(slug)
+    history = [r for r in storage.load_history(slug) if r.get("status") != "skipped"]
     last = history[0] if history else None
     ok = sum(1 for r in history if r.get("status") == "success")
     return {
@@ -66,6 +70,8 @@ def _summary(slug: str) -> dict:
         "tests": len(project.tests),
         "steps": project.total_steps(),
         "running": manager.is_running(slug),
+        "queued": manager.is_queued(slug),
+        "next_run": scheduler.next_run(slug),
         "runs": len(history),
         "success_rate": round(100 * ok / len(history)) if history else None,
         "last_run": ({k: last.get(k) for k in ("id", "started_at", "duration_s", "status", "totals")}
@@ -73,8 +79,15 @@ def _summary(slug: str) -> dict:
     }
 
 
+@asynccontextmanager
+async def _lifespan(app: FastAPI):
+    scheduler.start()
+    yield
+    scheduler.stop()
+
+
 def create_app() -> FastAPI:
-    app = FastAPI(title="Visual Tester", version=__version__)
+    app = FastAPI(title="Visual Tester", version=__version__, lifespan=_lifespan)
 
     @app.get("/api/health")
     def health() -> dict:
@@ -92,12 +105,13 @@ def create_app() -> FastAPI:
         while storage.project_path(slug).exists():
             slug, n = f"{base}-{n}", n + 1
         storage.save_project(slug, project)
+        scheduler.sync(slug)
         return {"slug": slug, **_masked(project)}
 
     @app.get("/api/projects/{slug}")
     def get_project(slug: str) -> dict:
         _slug_or_404(slug)
-        return {"slug": slug, "running": manager.is_running(slug),
+        return {"slug": slug, "running": manager.is_running(slug), "next_run": scheduler.next_run(slug),
                 **_masked(storage.load_project(slug))}
 
     @app.put("/api/projects/{slug}")
@@ -107,6 +121,7 @@ def create_app() -> FastAPI:
             raise HTTPException(409, "Não é possível editar durante uma execução.")
         project = _restore_masked(_parse(data), storage.load_project(slug))
         storage.save_project(slug, project)
+        scheduler.sync(slug)
         return {"slug": slug, **_masked(project)}
 
     @app.delete("/api/projects/{slug}", status_code=204)
@@ -115,6 +130,43 @@ def create_app() -> FastAPI:
         if manager.is_running(slug):
             raise HTTPException(409, "Não é possível excluir durante uma execução.")
         storage.delete_project(slug)
+        scheduler.remove(slug)
+
+    @app.get("/api/events")
+    def global_events() -> StreamingResponse:
+        """SSE global: run_queued, run_started, run_finished, run_skipped, scheduler_changed."""
+        def gen():
+            yield ": conectado\n\n"
+            for ev in bus.stream():
+                if ev is None:
+                    yield ": keepalive\n\n"
+                else:
+                    yield f"event: {ev['event']}\ndata: {json.dumps(ev, ensure_ascii=False)}\n\n"
+        return StreamingResponse(gen(), media_type="text/event-stream",
+                                 headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+    @app.get("/api/scheduler")
+    def scheduler_status() -> dict:
+        return scheduler.status()
+
+    @app.post("/api/scheduler/pause")
+    def scheduler_pause() -> dict:
+        scheduler.set_paused(True)
+        return scheduler.status()
+
+    @app.post("/api/scheduler/resume")
+    def scheduler_resume() -> dict:
+        scheduler.set_paused(False)
+        return scheduler.status()
+
+    @app.post("/api/schedule/preview")
+    def schedule_preview(data: dict = Body(...)) -> dict:
+        """Próximas execuções de um agendamento (usado pelo editor)."""
+        try:
+            sched = Schedule.model_validate(data)
+        except ValidationError as exc:
+            raise HTTPException(422, json.loads(exc.json()))
+        return {"next": [t.isoformat() for t in next_times(sched, 5)]}
 
     @app.get("/api/projects/{slug}/export")
     def export_project(slug: str, secrets: bool = False) -> Response:

@@ -4,7 +4,7 @@ import re
 import unicodedata
 from typing import Literal, Optional, Union
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 StepType = Literal[
     "goto",
@@ -41,6 +41,43 @@ class Variable(BaseModel):
     secret: bool = False
 
 
+class Schedule(BaseModel):
+    """Agendamento (roda enquanto o app estiver aberto; horários perdidos não são recuperados)."""
+    enabled: bool = False
+    mode: Literal["interval", "daily", "cron"] = "interval"
+    every_minutes: int = Field(default=60, ge=1, le=10080)      # interval
+    times: list[str] = ["09:00"]                                 # daily: HH:MM
+    weekdays: list[int] = [0, 1, 2, 3, 4, 5, 6]                  # daily: 0=segunda ... 6=domingo
+    cron: str = ""                                               # cron: min hora dia mês dia-da-semana
+
+    @field_validator("times")
+    @classmethod
+    def _times(cls, v: list[str]) -> list[str]:
+        for t in v:
+            if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", t):
+                raise ValueError(f"Horário inválido: {t!r} (use HH:MM)")
+        return sorted(set(v))
+
+    @field_validator("weekdays")
+    @classmethod
+    def _weekdays(cls, v: list[int]) -> list[int]:
+        if any(d < 0 or d > 6 for d in v):
+            raise ValueError("Dias da semana devem ser de 0 (segunda) a 6 (domingo).")
+        return sorted(set(v))
+
+    @model_validator(mode="after")
+    def _check(self) -> "Schedule":
+        if self.mode == "daily" and self.enabled and (not self.times or not self.weekdays):
+            raise ValueError("Agendamento diário precisa de ao menos um horário e um dia da semana.")
+        if self.mode == "cron" and (self.cron.strip() or self.enabled):
+            from apscheduler.triggers.cron import CronTrigger
+            try:
+                CronTrigger.from_crontab(self.cron.strip())
+            except (ValueError, KeyError) as exc:
+                raise ValueError(f"Expressão cron inválida: {exc}")
+        return self
+
+
 class Webhook(BaseModel):
     type: Literal["slack", "teams"]
     url: str
@@ -65,6 +102,7 @@ class Project(BaseModel):
     screenshot_quality: int = Field(default=50, ge=10, le=95)   # JPEG
     keep_screenshots_runs: int = Field(default=20, ge=1, le=1000)
     webhook: Optional[Webhook] = None
+    schedule: Schedule = Field(default_factory=Schedule)
     # aceita "chave": "valor" ou "chave": {"value": "...", "secret": true}
     variables: dict[str, Union[str, Variable]] = {}
     tests: list[TestCase] = []

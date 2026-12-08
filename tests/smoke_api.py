@@ -77,7 +77,7 @@ def main() -> int:
         with client.stream("GET", f"/api/projects/{slug}/events") as resp:
             events = sse_events(resp)
         kinds = [e["event"] for e in events]
-        checks["SSE: sequência de eventos"] = (kinds[0] == "run_start" and kinds[-1] == "run_end"
+        checks["SSE: sequência de eventos"] = (kinds[:2] == ["queued", "run_start"] and kinds[-1] == "run_end"
                                                and kinds.count("step_ok") == 5)
         checks["SSE: sucesso"] = events[-1]["run"]["status"] == "success"
         checks["progresso 5/5"] = [e for e in events if "done" in e][-1]["done"] == 5

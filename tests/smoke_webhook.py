@@ -53,7 +53,13 @@ def wait_run(slug, timeout=30):
         if st and st.finished:
             break
         time.sleep(0.1)
-    time.sleep(0.5)  # webhook roda após o run_end
+    # O webhook roda numa thread separada, depois do run_end: espera ele aparecer no histórico (até 8 s).
+    end = time.time() + 8
+    while time.time() < end:
+        hist = storage.load_history(slug)
+        if hist and hist[0].get("webhook"):
+            break
+        time.sleep(0.1)
 
 
 def main() -> int:

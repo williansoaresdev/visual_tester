@@ -102,6 +102,18 @@ tempo total, passos ok/total e, em caso de falha, qual teste/passo e o erro.
 - **Histórico:** cada execução guarda a lista de passos (status, duração, screenshot) e ganha o botão
   **▶ Apresentação**: visualizador sequencial com avançar/voltar (botões e setas), legenda, miniaturas e autoplay.
 
+## Fase 8 — Agendamento (decisões)
+
+- **Agendador embutido no app** (APScheduler 3.x, fuso horário local): roda enquanto o `run.bat` estiver aberto.
+  Sem Agendador de Tarefas do Windows e **sem recuperar horários perdidos** (app fechado/PC dormindo = ignorado).
+- **Configuração** no JSON do projeto (`schedule`): `enabled`, `mode` = `interval` (a cada N min, contado a partir da
+  abertura do app) | `daily` (horários HH:MM + dias da semana) | `cron` (5 campos). Prévia das próximas execuções no editor.
+- **Fila única:** uma execução por vez no app todo (manual ou agendada); as demais ficam "na fila".
+- **Sobreposição:** se o projeto ainda estiver rodando/na fila no horário, a nova é **pulada** e registrada no histórico.
+- **Uma instância só:** trava em `projects/.lock`; abrir o app de novo avisa onde a outra instância está.
+- **Painel ao vivo:** canal SSE global (`/api/events`) avisa início/fim/pulada; telas atualizam sozinhas e a página do
+  projeto passa a acompanhar uma execução agendada sem clique. Botão global para pausar/retomar agendamentos.
+
 ## Fases (todas concluídas)
 
 1. **Base** — estrutura, `requirements.txt`, `.gitignore`, README, `run.bat`, `visual-tester.py` mínimo.
@@ -111,6 +123,7 @@ tempo total, passos ok/total e, em caso de falha, qual teste/passo e o erro.
 5. **Webhooks** — Slack e Teams, com tempo total.
 6. **Acabamento** — screenshots de falha, exportar/importar projeto, testes automatizados do próprio projeto.
 7. **Espera e screenshots por passo** — ver a seção "Fase 7" acima.
+8. **Agendamento** — ver a seção "Fase 8" acima.
 
 Cada fase termina com README atualizado.
 

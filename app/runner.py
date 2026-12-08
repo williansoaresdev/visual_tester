@@ -139,6 +139,7 @@ def run_project(
     on_event: Optional[EventCb] = None,
     stop_event: Optional[threading.Event] = None,
     save_history: bool = True,
+    source: str = "manual",
 ) -> dict:
     """Executa o projeto e devolve o registro da execução (também gravado no histórico)."""
     emit = on_event or (lambda e: None)
@@ -169,7 +170,7 @@ def run_project(
         return shots / f"{run_id}-{tag}-{int(time.time() * 1000)}.jpg"
 
     emit({"event": "run_start", "run_id": run_id, "slug": slug, "total_steps": total,
-          "total_tests": len(project.tests)})
+          "total_tests": len(project.tests), "source": source})
 
     try:
         with sync_playwright() as pw:
@@ -284,6 +285,7 @@ def run_project(
         "finished_at": _now(),
         "duration_s": round(time.monotonic() - started, 2),
         "status": status,
+        "source": source,
         "totals": {"steps_total": total, "steps_ok": ok, "steps_failed": failed,
                    "steps_skipped": skipped, "tests_total": len(project.tests),
                    "tests_ok": sum(1 for t in tests_out if t["status"] == "success")},

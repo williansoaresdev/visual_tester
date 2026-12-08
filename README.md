@@ -3,8 +3,29 @@
 Ambiente local (Windows) para automação de testes de aplicações web, com **dashboard visual em tempo real**.
 Motor: Playwright (Python). Configuração 100% em arquivos JSON.
 
-> **Status:** todas as 7 fases do plano concluídas (base, executor Playwright, API + SSE, dashboard visual,
-> webhooks, acabamento, espera/screenshots por passo). Ideias futuras estão no final do [PLANO.md](PLANO.md).
+> **Status:** todas as 8 fases do plano concluídas (base, executor Playwright, API + SSE, dashboard visual,
+> webhooks, acabamento, espera/screenshots por passo, agendamento). Ideias futuras estão no final do [PLANO.md](PLANO.md).
+
+## Agendamento
+
+Cada projeto pode rodar sozinho: no editor, seção **Agendamento**, marque *Agendamento ativo* e escolha o modo:
+
+- **A cada N minutos** (conta a partir de quando o app abre);
+- **Diário, em horários fixos** (`09:00, 14:30`) e dias da semana;
+- **Expressão cron** de 5 campos (`*/30 8-18 * * mon-fri`).
+
+O botão **Ver próximas execuções** mostra os próximos horários antes de salvar. Regras:
+
+- O agendador roda **dentro do app**: só funciona enquanto o `run.bat` (a janela) estiver aberto. Não usa o Agendador
+  de Tarefas do Windows e **não recupera horários perdidos** (app fechado ou PC dormindo = ignorado).
+- **Fila única:** uma execução por vez no app todo (manual ou agendada); as demais aparecem como "na fila".
+- Se o projeto ainda estiver rodando ou na fila no horário, a nova execução é **pulada** e registrada no histórico como "pulada".
+- Execuções agendadas aparecem com ⏰ no histórico; os webhooks funcionam normalmente.
+- **Pausar tudo:** o botão na barra superior ("⏰ N agendamentos ativos — pausar") pausa e retoma todos os agendamentos
+  (a pausa fica salva); execuções manuais continuam funcionando.
+- **Uma instância só** por pasta de projetos: abrir o app de novo avisa onde a outra instância está rodando.
+- O painel acompanha tudo sozinho: se um teste agendado começar com a página aberta, ela passa a mostrar o progresso
+  ao vivo (sem clicar em nada), avisa com uma notificação e atualiza o histórico ao terminar.
 
 ## Espera e screenshots por passo
 
@@ -99,7 +120,11 @@ projeto, status, **tempo total**, passos ok/total, testes ok/total e, se falhou,
 | GET | `/api/projects/{slug}/history` | Histórico de execuções |
 | POST | `/api/projects/{slug}/run` | Inicia execução (409 se já houver uma) |
 | POST | `/api/projects/{slug}/stop` | Pede a parada (efetiva ao fim do passo atual) |
-| GET | `/api/projects/{slug}/events` | SSE: `run_start`, `test_start`, `step_start`, `step_ok`, `step_fail`, `test_end`, `run_end` (reenvia os eventos já ocorridos) |
+| GET | `/api/projects/{slug}/events` | SSE: `queued`, `run_start`, `test_start`, `step_start`, `step_ok`, `step_fail`, `test_end`, `run_end` (reenvia os eventos já ocorridos) |
+| GET | `/api/events` | SSE global: `run_queued`, `run_started`, `run_finished`, `run_skipped`, `scheduler_changed` |
+| GET | `/api/scheduler` | Estado do agendador (pausado?, jobs com próxima execução) |
+| POST | `/api/scheduler/pause` · `/resume` | Pausa / retoma todos os agendamentos |
+| POST | `/api/schedule/preview` | Próximas 5 execuções de um agendamento (corpo = objeto `schedule`) |
 | GET | `/api/projects/{slug}/screenshots/{arquivo}` | Screenshot de falha |
 
 A variável de ambiente `VT_PROJECTS_DIR` aponta o app para outra pasta de projetos (útil para testes).
@@ -116,6 +141,7 @@ python tests\run_all.py        # suíte completa com resumo
 python tests\smoke_core.py     # modelos, storage, variáveis, export (sem navegador)
 python tests\smoke_runner.py   # executor
 python tests\smoke_screens.py  # espera por passo, screenshots JPEG, retenção, Parar durante espera
+python tests\smoke_schedule.py # agendamento: validação, próximas execuções, fila única, sobreposição, pausa, trava
 python tests\smoke_api.py      # API + SSE (usa pasta temporária, não toca em projects/)
 python tests\smoke_webhook.py  # webhooks Slack/Teams contra um servidor de captura local
 ```
@@ -152,5 +178,6 @@ Sem ativar o venv: `.\.venv\Scripts\python.exe visual-tester.py`.
 5. ✅ Webhooks Slack/Teams
 6. ✅ Acabamento (exportar/importar, limpeza de screenshots, suíte de testes)
 7. ✅ Espera e screenshot por passo (JPEG), apresentação de imagens no histórico
+8. ✅ Agendamento (embutido no app), fila única, painel que se atualiza sozinho
 
 Detalhes em [PLANO.md](PLANO.md).
