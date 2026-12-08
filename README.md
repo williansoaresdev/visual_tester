@@ -3,8 +3,18 @@
 Ambiente local (Windows) para automação de testes de aplicações web, com **dashboard visual em tempo real**.
 Motor: Playwright (Python). Configuração 100% em arquivos JSON.
 
-> **Status:** Fases 1 a 3 concluídas (base, executor Playwright, API REST + progresso em tempo real via SSE).
-> O dashboard visual completo e os webhooks vêm nas próximas fases. Veja o [PLANO.md](PLANO.md).
+> **Status:** Fases 1 a 4 concluídas (base, executor Playwright, API + SSE, dashboard visual).
+> Os webhooks Slack/Teams vêm na Fase 5. Veja o [PLANO.md](PLANO.md).
+
+## Dashboard
+
+Ao rodar `python visual-tester.py` (ou `run.bat`), o navegador abre em `http://127.0.0.1:8765`:
+
+- **Projetos:** cards com último resultado, taxa de sucesso, duração e botão ▶ Executar (atualiza sozinho).
+- **Execução ao vivo:** `10% · 12/120`, barra de progresso, cronômetro, passo atual, ✔/✖ por passo, motivo da falha
+  e link para o screenshot. Se você abrir a página no meio de uma execução, ela reconecta e mostra o que já aconteceu.
+- **Histórico:** tabela por projeto com status, duração, passos/testes ok e a falha.
+- **Editor:** modo *Visual* (formulário com passos reordenáveis) ou *JSON* (edição direta); variáveis secretas mascaradas.
 
 ## O que vai fazer
 
@@ -45,6 +55,8 @@ Arquivos gerados por projeto em `projects/`: `<slug>.json` (config), `<slug>.his
 | GET | `/api/projects/{slug}/events` | SSE: `run_start`, `test_start`, `step_start`, `step_ok`, `step_fail`, `test_end`, `run_end` (reenvia os eventos já ocorridos) |
 | GET | `/api/projects/{slug}/screenshots/{arquivo}` | Screenshot de falha |
 
+A variável de ambiente `VT_PROJECTS_DIR` aponta o app para outra pasta de projetos (útil para testes).
+
 Variáveis marcadas como `secret` voltam como `***` na API; enviar `***` de volta num PUT mantém o valor salvo.
 
 ## Testes do projeto
@@ -84,7 +96,7 @@ Sem ativar o venv: `.\.venv\Scripts\python.exe visual-tester.py`.
 1. ✅ Base (estrutura, venv, launcher)
 2. ✅ Núcleo (executor Playwright, histórico, sessão)
 3. ✅ API + tempo real
-4. Dashboard
+4. ✅ Dashboard
 5. Webhooks Slack/Teams
 6. Acabamento
 

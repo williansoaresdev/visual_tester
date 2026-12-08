@@ -9,7 +9,8 @@ from typing import Optional
 from .models import Project, is_valid_slug
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-PROJECTS_DIR = BASE_DIR / "projects"
+# VT_PROJECTS_DIR permite apontar para outra pasta (útil em testes).
+PROJECTS_DIR = Path(os.environ.get("VT_PROJECTS_DIR") or BASE_DIR / "projects")
 MAX_HISTORY = 200
 
 

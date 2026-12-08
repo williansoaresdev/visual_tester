@@ -97,7 +97,8 @@ def create_app() -> FastAPI:
     @app.get("/api/projects/{slug}")
     def get_project(slug: str) -> dict:
         _slug_or_404(slug)
-        return {"slug": slug, **_masked(storage.load_project(slug))}
+        return {"slug": slug, "running": manager.is_running(slug),
+                **_masked(storage.load_project(slug))}
 
     @app.put("/api/projects/{slug}")
     def update_project(slug: str, data: dict = Body(...)) -> dict:
