@@ -4,11 +4,35 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Visual Tester</title>
+  <link rel="icon" href="/img/favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="/img/favicon-32.png">
+  <link rel="apple-touch-icon" href="/img/icon-192.png">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
+  <div id="splash" class="splash hidden" aria-hidden="true">
+    <img src="/img/splash.webp" alt="Visual Tester">
+  </div>
+  <script>
+    // splash só na raiz do app (#/ ou sem hash); em links diretos (#/p/...) não aparece
+    (function () {
+      var el = document.getElementById("splash");
+      if (!/^#?\/?$/.test(location.hash)) { el.remove(); return; }
+      el.classList.remove("hidden");
+      document.body.classList.add("splash-on");
+      var done = false;
+      function leave() {
+        if (done) return; done = true;
+        el.classList.add("leaving");
+        document.body.classList.remove("splash-on");
+        setTimeout(function () { el.remove(); }, 900);
+      }
+      el.addEventListener("click", leave);
+      setTimeout(leave, 1900);
+    })();
+  </script>
   <header class="topbar">
-    <a class="brand" href="#/"><span class="logo">◉</span> Visual Tester</a>
+    <a class="brand" href="#/"><img class="logo-img" src="/img/logo-mark.png" alt=""> Visual Tester</a>
     <span class="spacer"></span>
     <button id="sched" class="pill hidden" title="Agendamentos"></button>
     <span id="health" class="health" title="Estado da API">…</span>

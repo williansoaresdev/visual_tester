@@ -56,6 +56,10 @@ Ao rodar `python visual-tester.py` (ou `run.bat`), o navegador abre em `http://1
   e link para o screenshot. Se você abrir a página no meio de uma execução, ela reconecta e mostra o que já aconteceu.
 - **Histórico:** tabela por projeto com status, duração, passos/testes ok e a falha.
 - **Editor:** modo *Visual* (formulário com passos reordenáveis) ou *JSON* (edição direta); variáveis secretas mascaradas.
+- **Identidade visual:** o logo `assets/logo.png` aparece como *splash* no centro da tela ao abrir a raiz do app
+  (clique para pular) e depois some com um fade, ficando só o ícone no canto superior esquerdo; também é o favicon.
+  Links diretos (`#/p/...`) não mostram o splash. As imagens leves ficam em `web/img/` e são geradas por
+  `python tools/make_assets.py` (precisa de `pip install pillow`, só para quem trocar o logo).
 
 ## O que vai fazer
 
