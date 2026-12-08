@@ -3,8 +3,8 @@
 Ambiente local (Windows) para automação de testes de aplicações web, com **dashboard visual em tempo real**.
 Motor: Playwright (Python). Configuração 100% em arquivos JSON.
 
-> **Status:** Fases 1 e 2 concluídas (base + núcleo de execução). O executor Playwright já roda
-> projetos via código; API, tempo real e dashboard completo vêm nas próximas fases. Veja o [PLANO.md](PLANO.md).
+> **Status:** Fases 1 a 3 concluídas (base, executor Playwright, API REST + progresso em tempo real via SSE).
+> O dashboard visual completo e os webhooks vêm nas próximas fases. Veja o [PLANO.md](PLANO.md).
 
 ## O que vai fazer
 
@@ -32,10 +32,28 @@ Um teste com `"reuse_session": true` começa já logado com a sessão gravada po
 Arquivos gerados por projeto em `projects/`: `<slug>.json` (config), `<slug>.history.json` (histórico),
 `<slug>.session.json` (sessão salva) e `<slug>.shots/` (screenshots de falha).
 
+## API (base `http://127.0.0.1:8765`)
+
+| Método | Rota | Descrição |
+|---|---|---|
+| GET | `/api/projects` | Lista projetos com resumo (último resultado, taxa de sucesso, se está rodando) |
+| POST | `/api/projects` | Cria projeto (JSON no formato acima); o slug vem do nome |
+| GET / PUT / DELETE | `/api/projects/{slug}` | Lê, atualiza, exclui (409 se estiver rodando) |
+| GET | `/api/projects/{slug}/history` | Histórico de execuções |
+| POST | `/api/projects/{slug}/run` | Inicia execução (409 se já houver uma) |
+| POST | `/api/projects/{slug}/stop` | Pede a parada (efetiva ao fim do passo atual) |
+| GET | `/api/projects/{slug}/events` | SSE: `run_start`, `test_start`, `step_start`, `step_ok`, `step_fail`, `test_end`, `run_end` (reenvia os eventos já ocorridos) |
+| GET | `/api/projects/{slug}/screenshots/{arquivo}` | Screenshot de falha |
+
+Variáveis marcadas como `secret` voltam como `***` na API; enviar `***` de volta num PUT mantém o valor salvo.
+
 ## Testes do projeto
 
+Precisam do Chromium (`playwright install chromium`) e rodam contra um site local de demonstração:
+
 ```powershell
-python tests\smoke_runner.py   # roda o executor contra um site local de demonstração (precisa do Chromium)
+python tests\smoke_runner.py   # executor
+python tests\smoke_api.py      # API + SSE (usa pasta temporária, não toca em projects/)
 ```
 
 ## Como rodar
@@ -65,7 +83,7 @@ Sem ativar o venv: `.\.venv\Scripts\python.exe visual-tester.py`.
 
 1. ✅ Base (estrutura, venv, launcher)
 2. ✅ Núcleo (executor Playwright, histórico, sessão)
-3. API + tempo real
+3. ✅ API + tempo real
 4. Dashboard
 5. Webhooks Slack/Teams
 6. Acabamento

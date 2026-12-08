@@ -1,14 +1,76 @@
-"""Servidor FastAPI: API + arquivos estáticos do dashboard."""
+"""Servidor FastAPI: API REST + SSE + arquivos estáticos do dashboard."""
 
+import json
+import re
 
-from fastapi import FastAPI
+from fastapi import Body, FastAPI, HTTPException
+from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import ValidationError
 
-from . import __version__
-
+from . import __version__, storage
+from .models import Project, Variable, is_valid_slug, slugify
+from .runs import manager
 from .storage import BASE_DIR, PROJECTS_DIR  # noqa: F401  (PROJECTS_DIR reexportado)
 
 WEB_DIR = BASE_DIR / "web"
+MASK = "***"
+SHOT_RE = re.compile(r"^[A-Za-z0-9._-]+\.png$")
+
+
+def _slug_or_404(slug: str) -> str:
+    if not is_valid_slug(slug) or not storage.project_path(slug).exists():
+        raise HTTPException(404, "Projeto não encontrado.")
+    return slug
+
+
+def _masked(project: Project) -> dict:
+    """Dados do projeto com variáveis secretas mascaradas (para a UI)."""
+    data = project.model_dump(mode="json")
+    for key, var in project.resolved_variables().items():
+        data["variables"][key] = {"value": MASK if var.secret and var.value else var.value,
+                                  "secret": var.secret}
+    return data
+
+
+def _restore_masked(new: Project, old: Project) -> Project:
+    """Se a UI devolveu '***' numa variável secreta, mantém o valor antigo."""
+    old_vars = old.resolved_variables()
+    merged: dict[str, Variable] = {}
+    for key, var in new.resolved_variables().items():
+        if var.secret and var.value == MASK and key in old_vars:
+            var = Variable(value=old_vars[key].value, secret=True)
+        merged[key] = var
+    return new.model_copy(update={"variables": merged})
+
+
+def _parse(data: dict) -> Project:
+    try:
+        return Project.model_validate(data)
+    except ValidationError as exc:
+        raise HTTPException(422, json.loads(exc.json()))
+
+
+def _summary(slug: str) -> dict:
+    try:
+        project = storage.load_project(slug)
+    except Exception as exc:  # JSON inválido não derruba a listagem
+        return {"slug": slug, "name": slug, "error": f"Projeto inválido: {exc}"}
+    history = storage.load_history(slug)
+    last = history[0] if history else None
+    ok = sum(1 for r in history if r.get("status") == "success")
+    return {
+        "slug": slug,
+        "name": project.name,
+        "start_url": project.start_url,
+        "tests": len(project.tests),
+        "steps": project.total_steps(),
+        "running": manager.is_running(slug),
+        "runs": len(history),
+        "success_rate": round(100 * ok / len(history)) if history else None,
+        "last_run": ({k: last.get(k) for k in ("id", "started_at", "duration_s", "status", "totals")}
+                     if last else None),
+    }
 
 
 def create_app() -> FastAPI:
@@ -17,6 +79,90 @@ def create_app() -> FastAPI:
     @app.get("/api/health")
     def health() -> dict:
         return {"status": "ok", "version": __version__}
+
+    @app.get("/api/projects")
+    def list_projects() -> list[dict]:
+        return [_summary(s) for s in storage.list_slugs()]
+
+    @app.post("/api/projects", status_code=201)
+    def create_project(data: dict = Body(...)) -> dict:
+        project = _parse(data)
+        base = slugify(project.name)
+        slug, n = base, 2
+        while storage.project_path(slug).exists():
+            slug, n = f"{base}-{n}", n + 1
+        storage.save_project(slug, project)
+        return {"slug": slug, **_masked(project)}
+
+    @app.get("/api/projects/{slug}")
+    def get_project(slug: str) -> dict:
+        _slug_or_404(slug)
+        return {"slug": slug, **_masked(storage.load_project(slug))}
+
+    @app.put("/api/projects/{slug}")
+    def update_project(slug: str, data: dict = Body(...)) -> dict:
+        _slug_or_404(slug)
+        if manager.is_running(slug):
+            raise HTTPException(409, "Não é possível editar durante uma execução.")
+        project = _restore_masked(_parse(data), storage.load_project(slug))
+        storage.save_project(slug, project)
+        return {"slug": slug, **_masked(project)}
+
+    @app.delete("/api/projects/{slug}", status_code=204)
+    def delete_project(slug: str) -> None:
+        _slug_or_404(slug)
+        if manager.is_running(slug):
+            raise HTTPException(409, "Não é possível excluir durante uma execução.")
+        storage.delete_project(slug)
+
+    @app.get("/api/projects/{slug}/history")
+    def history(slug: str) -> list[dict]:
+        _slug_or_404(slug)
+        return storage.load_history(slug)
+
+    @app.post("/api/projects/{slug}/run", status_code=202)
+    def run(slug: str) -> dict:
+        _slug_or_404(slug)
+        try:
+            state = manager.start(slug)
+        except RuntimeError as exc:
+            raise HTTPException(409, str(exc))
+        except ValidationError as exc:
+            raise HTTPException(422, f"Projeto inválido: {exc}")
+        return {"slug": slug, "started": True, "events_url": f"/api/projects/{slug}/events"}
+
+    @app.post("/api/projects/{slug}/stop")
+    def stop(slug: str) -> dict:
+        _slug_or_404(slug)
+        return {"slug": slug, "stopping": manager.stop(slug)}
+
+    @app.get("/api/projects/{slug}/events")
+    def events(slug: str) -> StreamingResponse:
+        """SSE: eventos da execução ativa (ou da última, se já terminou)."""
+        _slug_or_404(slug)
+        state = manager.get(slug)
+        if state is None:
+            raise HTTPException(404, "Nenhuma execução nesta sessão.")
+
+        def gen():
+            for ev in state.stream():
+                if ev is None:
+                    yield ": keepalive\n\n"
+                else:
+                    yield f"event: {ev['event']}\ndata: {json.dumps(ev, ensure_ascii=False)}\n\n"
+
+        return StreamingResponse(gen(), media_type="text/event-stream",
+                                 headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+    @app.get("/api/projects/{slug}/screenshots/{name}")
+    def screenshot(slug: str, name: str) -> FileResponse:
+        _slug_or_404(slug)
+        if not SHOT_RE.match(name):
+            raise HTTPException(400, "Nome de arquivo inválido.")
+        path = storage.screenshots_dir(slug) / name
+        if not path.exists():
+            raise HTTPException(404, "Screenshot não encontrado.")
+        return FileResponse(path, media_type="image/png")
 
     # Deve ser o último: serve o dashboard na raiz.
     app.mount("/", StaticFiles(directory=WEB_DIR, html=True), name="web")
