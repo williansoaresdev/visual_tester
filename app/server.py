@@ -8,7 +8,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
 
-from . import __version__, storage
+from . import __version__, notifier, storage
 from .models import Project, Variable, is_valid_slug, slugify
 from .runs import manager
 from .storage import BASE_DIR, PROJECTS_DIR  # noqa: F401  (PROJECTS_DIR reexportado)
@@ -115,6 +115,15 @@ def create_app() -> FastAPI:
         if manager.is_running(slug):
             raise HTTPException(409, "Não é possível excluir durante uma execução.")
         storage.delete_project(slug)
+
+    @app.post("/api/webhook/test")
+    def webhook_test(data: dict = Body(...)) -> dict:
+        """Envia uma mensagem de exemplo ao webhook informado (tipo + url)."""
+        wtype, url = data.get("type"), str(data.get("url") or "")
+        if wtype not in ("slack", "teams") or not url.strip():
+            raise HTTPException(422, "Informe 'type' (slack|teams) e 'url'.")
+        payload = notifier.build_payload(wtype, "Teste do Visual Tester", notifier.sample_run())
+        return notifier.send(wtype, url, payload)
 
     @app.get("/api/projects/{slug}/history")
     def history(slug: str) -> list[dict]:

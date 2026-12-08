@@ -92,6 +92,16 @@ def load_history(slug: str) -> list[dict]:
         return []
 
 
+def update_run(slug: str, run_id: str, patch: dict) -> None:
+    """Mescla campos numa execução já gravada (ex.: resultado do webhook)."""
+    history = load_history(slug)
+    for run in history:
+        if run.get("id") == run_id:
+            run.update(patch)
+            _atomic_write(history_path(slug), history)
+            return
+
+
 def append_run(slug: str, run: dict, limit: Optional[int] = MAX_HISTORY) -> None:
     """Adiciona uma execução (mais recente primeiro) e limita o tamanho."""
     history = load_history(slug)

@@ -181,7 +181,10 @@ async function projectView(slug) {
         const bad = (r.tests || []).find((x) => x.failed_step);
         const f = bad?.failed_step;
         return h("tr", {},
-          h("td", {}, fmtDate(r.started_at)), h("td", {}, badge(r.status)), h("td", {}, fmtDur(r.duration_s)),
+          h("td", {}, fmtDate(r.started_at)),
+          h("td", {}, badge(r.status), r.webhook ? h("span", { class: `wh ${r.webhook.ok ? "ok" : "bad"}`,
+            title: r.webhook.ok ? "Webhook enviado" : `Webhook falhou: ${r.webhook.error}` }, r.webhook.ok ? " 📣" : " 📣✖") : null),
+          h("td", {}, fmtDur(r.duration_s)),
           h("td", {}, `${t.steps_ok ?? 0}/${t.steps_total ?? 0}`), h("td", {}, `${t.tests_ok ?? 0}/${t.tests_total ?? 0}`),
           h("td", {}, f ? h("div", {}, h("b", {}, `${bad.name} › passo ${f.index + 1} (${f.type})`),
             h("div", { class: "muted" }, f.error), shotLink(slug, f.screenshot)) : "—"));
@@ -390,7 +393,16 @@ async function editorView(slug) {
           ...["success", "failure"].map((k) => h("label", { class: "check" },
             h("input", { type: "checkbox", checked: wh.notify_on.includes(k), onchange: (e) => {
               wh.notify_on = wh.notify_on.filter((x) => x !== k); if (e.target.checked) wh.notify_on.push(k);
-            } }), k === "success" ? "Sucesso" : "Falha"))) : null))),
+            } }), k === "success" ? "Sucesso" : "Falha"))) : null,
+        wh ? h("div", { class: "f" }, "Verificar",
+          h("button", { class: "btn small", onclick: async (e) => {
+            if (!wh.url.trim()) { toast("Preencha a URL do webhook.", "err"); return; }
+            const btn = e.currentTarget; btn.disabled = true;
+            try {
+              const r = await api("POST", "/api/webhook/test", { type: wh.type, url: wh.url });
+              toast(r.ok ? `Mensagem de teste enviada (HTTP ${r.status}).` : `Falha: ${r.error}`, r.ok ? "ok" : "err");
+            } catch (err) { toast(err.message, "err"); } finally { btn.disabled = false; }
+          } }, "Testar webhook")) : null))),
 
       h("h2", {}, "Variáveis ", h("span", { class: "muted" }, "(use {{nome}} nos passos; secretas ficam mascaradas)")),
       h("div", { class: "section" }, h("div", { class: "card" },

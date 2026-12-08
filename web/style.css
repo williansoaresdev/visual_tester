@@ -135,6 +135,9 @@ h2 { font-size: 1.05rem; margin: 28px 0 12px; }
 }
 .errbox a { margin-left: 8px; }
 
+.wh { font-size: .8rem; margin-left: 4px; cursor: help; }
+.wh.bad { color: var(--fail); }
+
 /* tabelas */
 table { width: 100%; border-collapse: collapse; }
 th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }

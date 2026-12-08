@@ -8,6 +8,7 @@ import threading
 from typing import Iterator, Optional
 
 from . import storage
+from .notifier import notify_run
 from .runner import run_project
 
 
@@ -70,10 +71,20 @@ class RunManager:
 
         def target() -> None:
             try:
-                run_project(slug, project, on_event=state.push, stop_event=state.stop_event)
+                run = run_project(slug, project, on_event=state.push, stop_event=state.stop_event)
             except Exception as exc:  # segurança: nunca deixar o SSE pendurado
                 if not state.finished:
                     state.push({"event": "run_end", "run": {"status": "error", "error": str(exc)}})
+                return
+            # O webhook roda depois do run_end, então não atrasa o dashboard.
+            try:
+                result = notify_run(project.webhook, project.name, run)
+                if result is not None:
+                    storage.update_run(slug, run["id"], {"webhook": result})
+                    if not result["ok"]:
+                        print(f"[webhook] falha ao notificar '{slug}': {result['error']}")
+            except Exception as exc:
+                print(f"[webhook] erro inesperado em '{slug}': {exc}")
 
         threading.Thread(target=target, name=f"run-{slug}", daemon=True).start()
         return state

@@ -3,8 +3,8 @@
 Ambiente local (Windows) para automação de testes de aplicações web, com **dashboard visual em tempo real**.
 Motor: Playwright (Python). Configuração 100% em arquivos JSON.
 
-> **Status:** Fases 1 a 4 concluídas (base, executor Playwright, API + SSE, dashboard visual).
-> Os webhooks Slack/Teams vêm na Fase 5. Veja o [PLANO.md](PLANO.md).
+> **Status:** Fases 1 a 5 concluídas (base, executor Playwright, API + SSE, dashboard visual, webhooks).
+> Falta o acabamento (Fase 6). Veja o [PLANO.md](PLANO.md).
 
 ## Dashboard
 
@@ -42,6 +42,19 @@ Um teste com `"reuse_session": true` começa já logado com a sessão gravada po
 Arquivos gerados por projeto em `projects/`: `<slug>.json` (config), `<slug>.history.json` (histórico),
 `<slug>.session.json` (sessão salva) e `<slug>.shots/` (screenshots de falha).
 
+## Webhooks (Slack e Teams)
+
+No editor do projeto, escolha o tipo, cole a URL e marque quando notificar (sucesso e/ou falha).
+Use **Testar webhook** para enviar uma mensagem de exemplo antes de salvar. Ao fim de cada execução é enviado:
+projeto, status, **tempo total**, passos ok/total, testes ok/total e, se falhou, o teste, o passo e o erro.
+
+- **Slack:** URL de *Incoming Webhook* (`https://hooks.slack.com/services/...`).
+- **Teams:** URL do webhook do **Workflows** ("Quando uma solicitação de webhook for recebida"); a mensagem é um Adaptive Card.
+  Os antigos conectores *Incoming Webhook* do Teams foram descontinuados pela Microsoft.
+- Execuções interrompidas por você (Parar) não notificam.
+- O envio ocorre depois do fim do teste (não atrasa o dashboard), tenta de novo uma vez em erro de rede/5xx, e o
+  resultado fica registrado no histórico (📣 enviado, 📣✖ falhou, com o motivo ao passar o mouse).
+
 ## API (base `http://127.0.0.1:8765`)
 
 | Método | Rota | Descrição |
@@ -49,6 +62,7 @@ Arquivos gerados por projeto em `projects/`: `<slug>.json` (config), `<slug>.his
 | GET | `/api/projects` | Lista projetos com resumo (último resultado, taxa de sucesso, se está rodando) |
 | POST | `/api/projects` | Cria projeto (JSON no formato acima); o slug vem do nome |
 | GET / PUT / DELETE | `/api/projects/{slug}` | Lê, atualiza, exclui (409 se estiver rodando) |
+| POST | `/api/webhook/test` | Envia mensagem de exemplo (`{"type": "slack\|teams", "url": "..."}`) |
 | GET | `/api/projects/{slug}/history` | Histórico de execuções |
 | POST | `/api/projects/{slug}/run` | Inicia execução (409 se já houver uma) |
 | POST | `/api/projects/{slug}/stop` | Pede a parada (efetiva ao fim do passo atual) |
@@ -66,6 +80,7 @@ Precisam do Chromium (`playwright install chromium`) e rodam contra um site loca
 ```powershell
 python tests\smoke_runner.py   # executor
 python tests\smoke_api.py      # API + SSE (usa pasta temporária, não toca em projects/)
+python tests\smoke_webhook.py  # webhooks Slack/Teams contra um servidor de captura local
 ```
 
 ## Como rodar
@@ -97,7 +112,7 @@ Sem ativar o venv: `.\.venv\Scripts\python.exe visual-tester.py`.
 2. ✅ Núcleo (executor Playwright, histórico, sessão)
 3. ✅ API + tempo real
 4. ✅ Dashboard
-5. Webhooks Slack/Teams
+5. ✅ Webhooks Slack/Teams
 6. Acabamento
 
 Detalhes em [PLANO.md](PLANO.md).
