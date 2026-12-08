@@ -57,6 +57,9 @@ Veja [examples/exemplo.json](examples/exemplo.json). Cada projeto tem `tests`, e
 Tipos de passo: `goto`, `wait_for`, `fill`, `select`, `click`, `check`, `press`, `assert_visible`,
 `assert_text`, `assert_url`, `screenshot`, `save_session`, `wait` (usa `wait_s`). Use `{{variavel}}` para valores definidos em
 `variables` (`{{start_url}}` já existe); variáveis com `"secret": true` são mascaradas nas mensagens de erro.
+Seletores aceitos nos passos (Playwright): CSS (`#id`, `.classe`), `text=Entrar`, `[data-testid=x]` e **XPath**
+(qualquer seletor que comece com `//` ou `..`, ou com o prefixo `xpath=`). No JSON, escape as aspas duplas
+(`\"`) ou use aspas simples dentro do XPath: `//*[@id='app']/section[2]/div/a[1]`.
 Um teste com `"reuse_session": true` começa já logado com a sessão gravada por um passo `save_session`.
 
 Arquivos gerados por projeto em `projects/`: `<slug>.json` (config), `<slug>.history.json` (histórico),
