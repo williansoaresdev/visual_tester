@@ -70,6 +70,65 @@ function openShot(slug, name) {
 const shotLink = (slug, name) =>
   name ? h("a", { href: "#", onclick: (e) => { e.preventDefault(); openShot(slug, name); } }, "ver screenshot") : null;
 
+// ---------- apresentação de screenshots ----------
+function openSlideshow(slug, run) {
+  const slides = [];
+  (run.tests || []).forEach((t) => (t.steps || []).forEach((s) => { if (s.screenshot) slides.push({ test: t.name, ...s }); }));
+  if (!slides.length) { toast("Esta execução não tem screenshots.", "err"); return; }
+  const url = (s) => `/api/projects/${slug}/screenshots/${s.screenshot}`;
+  let i = 0, timer = null;
+
+  const img = h("img", { class: "ss-img", alt: "screenshot do passo" });
+  const cap = h("div", { class: "ss-cap" });
+  const count = h("span", { class: "ss-count" });
+  const thumbs = h("div", { class: "ss-thumbs" }, slides.map((s, k) =>
+    h("img", { src: url(s), loading: "lazy", alt: `passo ${k + 1}`, onclick: () => go(k) })));
+  const playBtn = h("button", { class: "btn small", onclick: togglePlay }, "▶ Auto");
+  const speed = h("select", { class: "ss-speed", title: "Intervalo do modo automático" },
+    h("option", { value: "1000" }, "1s"), h("option", { value: "2000", selected: true }, "2s"), h("option", { value: "4000" }, "4s"));
+  speed.addEventListener("change", () => { if (timer) { stopPlay(); startPlay(); } });
+
+  const overlay = h("div", { class: "slideshow", role: "dialog", "aria-label": "Apresentação de screenshots" },
+    h("div", { class: "ss-top" }, count, h("span", { class: "spacer" }), playBtn, speed,
+      h("button", { class: "btn small", onclick: close, title: "Fechar (Esc)" }, "✕")),
+    h("div", { class: "ss-stage" },
+      h("button", { class: "ss-nav", onclick: () => go(i - 1), title: "Anterior (←)" }, "‹"),
+      img,
+      h("button", { class: "ss-nav", onclick: () => go(i + 1), title: "Próximo (→)" }, "›")),
+    cap, thumbs);
+  document.body.append(overlay);
+
+  function go(k) {
+    i = Math.max(0, Math.min(slides.length - 1, k));
+    const s = slides[i];
+    img.src = url(s);
+    count.textContent = `${i + 1} / ${slides.length}`;
+    cap.replaceChildren(
+      h("div", {}, h("b", {}, `${s.status === "ok" ? "✔" : "✖"} ${s.test} › passo ${s.index + 1}`), ` · ${s.label}`,
+        h("span", { class: "muted" }, ` · ${s.duration_ms ?? 0} ms`)),
+      s.error ? h("div", { class: "errbox" }, s.error) : null);
+    [...thumbs.children].forEach((el, k) => el.classList.toggle("on", k === i));
+    thumbs.children[i]?.scrollIntoView({ block: "nearest", inline: "center" });
+    if (i === slides.length - 1) stopPlay();
+  }
+  function startPlay() { timer = setInterval(() => go(i + 1), Number(speed.value)); playBtn.textContent = "⏸ Pausar"; }
+  function stopPlay() { clearInterval(timer); timer = null; playBtn.textContent = "▶ Auto"; }
+  function togglePlay() { if (timer) stopPlay(); else { if (i === slides.length - 1) go(0); startPlay(); } }
+  function onKey(e) {
+    if (e.key === "ArrowRight") go(i + 1);
+    else if (e.key === "ArrowLeft") go(i - 1);
+    else if (e.key === "Home") go(0);
+    else if (e.key === "End") go(slides.length - 1);
+    else if (e.key === " ") { e.preventDefault(); togglePlay(); }
+    else if (e.key === "Escape") close();
+  }
+  function close() { stopPlay(); document.removeEventListener("keydown", onKey); overlay.remove(); }
+  document.addEventListener("keydown", onKey);
+  // começa no primeiro passo que falhou, se houver; senão no primeiro
+  const firstFail = slides.findIndex((s) => s.status !== "ok");
+  go(firstFail >= 0 ? firstFail : 0);
+}
+
 // ---------- roteamento ----------
 let cleanup = [];
 function onLeave(fn) { cleanup.push(fn); }
@@ -190,7 +249,7 @@ async function projectView(slug) {
   function renderHistory(rows) {
     if (!rows.length) { histBox.replaceChildren(h("p", { class: "muted" }, "Nenhuma execução registrada.")); return; }
     histBox.replaceChildren(h("div", { class: "card table-wrap" }, h("table", {},
-      h("thead", {}, h("tr", {}, ["Início", "Status", "Duração", "Passos", "Testes", "Falha"].map((c) => h("th", {}, c)))),
+      h("thead", {}, h("tr", {}, ["Início", "Status", "Duração", "Passos", "Testes", "Imagens", "Falha"].map((c) => h("th", {}, c)))),
       h("tbody", {}, rows.map((r) => {
         const t = r.totals || {};
         const bad = (r.tests || []).find((x) => x.failed_step);
@@ -201,6 +260,9 @@ async function projectView(slug) {
             title: r.webhook.ok ? "Webhook enviado" : `Webhook falhou: ${r.webhook.error}` }, r.webhook.ok ? " 📣" : " 📣✖") : null),
           h("td", {}, fmtDur(r.duration_s)),
           h("td", {}, `${t.steps_ok ?? 0}/${t.steps_total ?? 0}`), h("td", {}, `${t.tests_ok ?? 0}/${t.tests_total ?? 0}`),
+          h("td", {}, r.screenshots_pruned ? h("span", { class: "muted", title: "Removidas pela retenção (keep_screenshots_runs)" }, "removidas")
+            : r.screenshots ? h("button", { class: "btn small", onclick: () => openSlideshow(slug, r) }, `▶ Apresentação (${r.screenshots})`)
+            : h("span", { class: "muted" }, "—")),
           h("td", {}, f ? h("div", {}, h("b", {}, `${bad.name} › passo ${f.index + 1} (${f.type})`),
             h("div", { class: "muted" }, f.error), shotLink(slug, f.screenshot)) : "—"));
       })))));
@@ -312,6 +374,7 @@ const STEP_TYPES = {
   assert_url: { label: "Validar URL", f: ["value"] },
   screenshot: { label: "Screenshot", f: [] },
   save_session: { label: "Salvar sessão", f: [] },
+  wait: { label: "Esperar (s)", f: ["wait_s"] },
 };
 const PLACEHOLDER = {
   selector: "#id, .classe, text=Entrar",
@@ -322,6 +385,7 @@ const PLACEHOLDER = {
 
 const blankProject = () => ({
   name: "", start_url: "https://", headless: false, default_timeout_ms: 10000, stop_on_first_failure: false,
+  step_delay_s: 0, screenshot_every_step: false, screenshot_quality: 50, keep_screenshots_runs: 20,
   webhook: null, variables: [], tests: [{ name: "Teste 1", reuse_session: false, steps: [{ type: "goto", url: "{{start_url}}" }] }],
 });
 
@@ -339,13 +403,17 @@ function toProject(d) {
   const out = {
     name: d.name, start_url: d.start_url, headless: d.headless, default_timeout_ms: Number(d.default_timeout_ms) || 10000,
     stop_on_first_failure: d.stop_on_first_failure, variables,
+    step_delay_s: Number(d.step_delay_s) || 0, screenshot_every_step: !!d.screenshot_every_step,
+    screenshot_quality: Number(d.screenshot_quality) || 50, keep_screenshots_runs: Number(d.keep_screenshots_runs) || 20,
     webhook: d.webhook && d.webhook.url.trim() ? d.webhook : null,
     tests: d.tests.map((t) => ({ ...t, steps: t.steps.map(cleanStep) })),
   };
   return out;
 }
 function cleanStep(s) {
-  const keep = new Set(["type", "name", "timeout_ms", ...STEP_TYPES[s.type].f]);
+  const keep = new Set(["type", "name", "timeout_ms", "screenshot", ...STEP_TYPES[s.type].f]);
+  if (s.type !== "wait") keep.add("wait_s");  // espera depois do passo
+  else delete s.screenshot;
   const o = {};
   for (const [k, v] of Object.entries(s)) if (keep.has(k) && v !== "" && v != null) o[k] = v;
   return o;
@@ -394,7 +462,11 @@ async function editorView(slug) {
         field("Timeout padrão por passo (ms)", h("input", { type: "number", min: 100, value: draft.default_timeout_ms, oninput: bind(draft, "default_timeout_ms") })),
         h("div", { class: "f" }, "Opções",
           check("Navegador oculto (headless)", draft, "headless"),
-          check("Parar tudo na primeira falha", draft, "stop_on_first_failure"))))),
+          check("Parar tudo na primeira falha", draft, "stop_on_first_failure"),
+          check("Screenshot de cada passo", draft, "screenshot_every_step")),
+        field("Espera após cada passo (s)", h("input", { type: "number", min: 0, step: 0.1, value: draft.step_delay_s, oninput: bind(draft, "step_delay_s") })),
+        field("Qualidade do JPEG (10–95)", h("input", { type: "number", min: 10, max: 95, value: draft.screenshot_quality, oninput: bind(draft, "screenshot_quality") })),
+        field("Guardar imagens dos passos das últimas N execuções", h("input", { type: "number", min: 1, value: draft.keep_screenshots_runs, oninput: bind(draft, "keep_screenshots_runs") }))))),
 
       h("h2", {}, "Webhook (Slack ou Teams)"),
       h("div", { class: "section" }, h("div", { class: "card" }, h("div", { class: "form-grid" },
@@ -450,6 +522,10 @@ async function editorView(slug) {
     const meta = STEP_TYPES[s.type];
     const slot = (k) => {
       if (!meta.f.includes(k)) return h("span", { class: "na" }, "—");
+      if (k === "wait_s") {
+        return h("input", { type: "number", min: 0.1, step: 0.1, placeholder: "segundos", value: s.wait_s ?? "",
+          oninput: (e) => { s.wait_s = e.target.value ? Number(e.target.value) : undefined; } });
+      }
       const ph = k === "value" ? PLACEHOLDER.value[s.type] || "valor" : PLACEHOLDER[k];
       return h("input", { type: "text", value: s[k] || "", placeholder: ph + (k === "selector" && s.type === "press" ? " (opcional)" : ""), oninput: bind(s, k) });
     };
@@ -462,6 +538,13 @@ async function editorView(slug) {
       second ? slot(second) : h("span", { class: "na" }, ""),
       h("input", { type: "number", min: 100, placeholder: "timeout", title: "Timeout deste passo (ms), opcional", value: s.timeout_ms || "",
         oninput: (e) => { s.timeout_ms = e.target.value ? Number(e.target.value) : undefined; } }),
+      s.type === "wait" ? h("span", { class: "na" }, "—")
+        : h("input", { type: "number", min: 0, step: 0.1, placeholder: "esp. (s)", title: "Espera depois deste passo (vazio = padrão do projeto)",
+          value: s.wait_s ?? "", oninput: (e) => { s.wait_s = e.target.value !== "" ? Number(e.target.value) : undefined; } }),
+      s.type === "wait" ? h("span", { class: "na" }, "—")
+        : h("select", { title: "Screenshot deste passo", value: s.screenshot === true ? "1" : s.screenshot === false ? "0" : "",
+          onchange: (e) => { s.screenshot = e.target.value === "" ? undefined : e.target.value === "1"; } },
+          h("option", { value: "" }, "img: padrão"), h("option", { value: "1" }, "img: sim"), h("option", { value: "0" }, "img: não")),
       h("span", {},
         h("button", { class: "btn small icon", title: "Subir", onclick: () => move(t.steps, si, -1) }, "↑"),
         h("button", { class: "btn small icon", title: "Descer", onclick: () => move(t.steps, si, 1) }, "↓"),

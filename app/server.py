@@ -15,7 +15,7 @@ from .storage import BASE_DIR, PROJECTS_DIR  # noqa: F401  (PROJECTS_DIR reexpor
 
 WEB_DIR = BASE_DIR / "web"
 MASK = "***"
-SHOT_RE = re.compile(r"^[A-Za-z0-9._-]+\.png$")
+SHOT_RE = re.compile(r"^[A-Za-z0-9._-]+\.(png|jpg)$")
 
 
 def _slug_or_404(slug: str) -> str:
@@ -186,7 +186,8 @@ def create_app() -> FastAPI:
         path = storage.screenshots_dir(slug) / name
         if not path.exists():
             raise HTTPException(404, "Screenshot não encontrado.")
-        return FileResponse(path, media_type="image/png")
+        return FileResponse(path, media_type="image/jpeg" if name.endswith(".jpg") else "image/png",
+                            headers={"Cache-Control": "private, max-age=3600"})
 
     # Deve ser o último: serve o dashboard na raiz.
     app.mount("/", StaticFiles(directory=WEB_DIR, html=True), name="web")

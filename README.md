@@ -3,8 +3,28 @@
 Ambiente local (Windows) para automação de testes de aplicações web, com **dashboard visual em tempo real**.
 Motor: Playwright (Python). Configuração 100% em arquivos JSON.
 
-> **Status:** todas as 6 fases do plano concluídas (base, executor Playwright, API + SSE, dashboard visual,
-> webhooks, acabamento). Ideias futuras estão no final do [PLANO.md](PLANO.md).
+> **Status:** todas as 7 fases do plano concluídas (base, executor Playwright, API + SSE, dashboard visual,
+> webhooks, acabamento, espera/screenshots por passo). Ideias futuras estão no final do [PLANO.md](PLANO.md).
+
+## Espera e screenshots por passo
+
+Tudo **desligado por padrão**; ajuste no editor do projeto quando precisar:
+
+| Campo (projeto) | Padrão | O que faz |
+|---|---|---|
+| `step_delay_s` | `0` | Espera (s) depois de cada passo, útil para acompanhar o teste na tela |
+| `screenshot_every_step` | `false` | Tira um screenshot depois de cada passo, mesmo com sucesso |
+| `screenshot_quality` | `50` | Qualidade do JPEG (10–95); menor = menos disco |
+| `keep_screenshots_runs` | `20` | Só as últimas N execuções guardam as imagens dos passos |
+
+Em cada passo é possível sobrescrever: `wait_s` (espera depois deste passo; `0` desliga) e `screenshot` (`true`/`false`).
+O passo `wait` espera `wait_s` segundos (o botão Parar interrompe a espera na hora). Todas as imagens são JPEG
+só da área visível, exceto as de falha e as do passo `screenshot`, que pegam a página inteira.
+
+No **Histórico**, o botão **▶ Apresentação** abre as imagens da execução em sequência: avançar/voltar pelos botões ou
+setas do teclado (`Home`/`End` pulam para o início/fim, `Espaço` liga o modo automático, `Esc` fecha), legenda com
+teste, passo e erro, e faixa de miniaturas. Abre no primeiro passo que falhou, se houver.
+As imagens de falha ficam enquanto a execução estiver no histórico (200); as dos passos seguem a retenção acima.
 
 ## Dashboard
 
@@ -35,7 +55,7 @@ Cada projeto é um arquivo em `projects/` (`<slug>.json`, `<slug>.history.json`)
 
 Veja [examples/exemplo.json](examples/exemplo.json). Cada projeto tem `tests`, e cada teste uma lista de `steps`.
 Tipos de passo: `goto`, `wait_for`, `fill`, `select`, `click`, `check`, `press`, `assert_visible`,
-`assert_text`, `assert_url`, `screenshot`, `save_session`. Use `{{variavel}}` para valores definidos em
+`assert_text`, `assert_url`, `screenshot`, `save_session`, `wait` (usa `wait_s`). Use `{{variavel}}` para valores definidos em
 `variables` (`{{start_url}}` já existe); variáveis com `"secret": true` são mascaradas nas mensagens de erro.
 Um teste com `"reuse_session": true` começa já logado com a sessão gravada por um passo `save_session`.
 
@@ -48,7 +68,8 @@ Arquivos gerados por projeto em `projects/`: `<slug>.json` (config), `<slug>.his
   saem em branco), seguro para compartilhar. Para incluir tudo: `/api/projects/<slug>/export?secrets=true`.
 - **Importar JSON** (tela de projetos): cria um projeto a partir de um arquivo e abre o editor para você preencher
   senhas e webhook. Se o nome já existir, o slug ganha sufixo (`-2`).
-- O histórico mantém as últimas 200 execuções; os screenshots das execuções descartadas são apagados.
+- O histórico mantém as últimas 200 execuções; os screenshots das execuções descartadas são apagados,
+  assim como todas as imagens quando o projeto é excluído.
 
 ## Webhooks (Slack e Teams)
 
@@ -91,6 +112,7 @@ Todos usam pastas temporárias e não tocam em `projects/`. Para rodar tudo de u
 python tests\run_all.py        # suíte completa com resumo
 python tests\smoke_core.py     # modelos, storage, variáveis, export (sem navegador)
 python tests\smoke_runner.py   # executor
+python tests\smoke_screens.py  # espera por passo, screenshots JPEG, retenção, Parar durante espera
 python tests\smoke_api.py      # API + SSE (usa pasta temporária, não toca em projects/)
 python tests\smoke_webhook.py  # webhooks Slack/Teams contra um servidor de captura local
 ```
@@ -126,5 +148,6 @@ Sem ativar o venv: `.\.venv\Scripts\python.exe visual-tester.py`.
 4. ✅ Dashboard
 5. ✅ Webhooks Slack/Teams
 6. ✅ Acabamento (exportar/importar, limpeza de screenshots, suíte de testes)
+7. ✅ Espera e screenshot por passo (JPEG), apresentação de imagens no histórico
 
 Detalhes em [PLANO.md](PLANO.md).

@@ -90,6 +90,18 @@ Escrita atômica (arquivo temporário + rename) e limite configurável de execu�
 Slack (incoming webhook) e Teams (webhook/Workflows). Mensagem ao final: projeto, status,
 tempo total, passos ok/total e, em caso de falha, qual teste/passo e o erro.
 
+## Fase 7 — Espera e screenshot por passo (decisões)
+
+- **Espera:** `step_delay_s` no projeto (padrão **0**), sobrescrito por `wait_s` em cada passo; passo avulso `wait`.
+  A espera é fatiada para o botão Parar responder na hora.
+- **Screenshot por passo:** `screenshot_every_step` no projeto (padrão **desligado**), sobrescrito por `screenshot: true/false`
+  em cada passo. Tirado depois da espera, em **JPEG** (qualidade `screenshot_quality`, padrão 50, só a área visível).
+  Screenshots de falha e do passo `screenshot` são de página inteira, também em JPEG.
+- **Retenção:** `keep_screenshots_runs` (padrão **20**): só as últimas N execuções mantêm as imagens dos passos;
+  as de falha ficam enquanto a execução estiver no histórico (200).
+- **Histórico:** cada execução guarda a lista de passos (status, duração, screenshot) e ganha o botão
+  **▶ Apresentação**: visualizador sequencial com avançar/voltar (botões e setas), legenda, miniaturas e autoplay.
+
 ## Fases (todas concluídas)
 
 1. **Base** — estrutura, `requirements.txt`, `.gitignore`, README, `run.bat`, `visual-tester.py` mínimo.
@@ -98,6 +110,7 @@ tempo total, passos ok/total e, em caso de falha, qual teste/passo e o erro.
 4. **Dashboard** — telas de projetos, editor, execução ao vivo, histórico.
 5. **Webhooks** — Slack e Teams, com tempo total.
 6. **Acabamento** — screenshots de falha, exportar/importar projeto, testes automatizados do próprio projeto.
+7. **Espera e screenshots por passo** — ver a seção "Fase 7" acima.
 
 Cada fase termina com README atualizado.
 

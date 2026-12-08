@@ -2,6 +2,7 @@
 
 import json
 import os
+import shutil
 import tempfile
 from pathlib import Path
 from typing import Optional
@@ -80,6 +81,7 @@ def save_project(slug: str, project: Project) -> None:
 def delete_project(slug: str) -> None:
     for path in (project_path(slug), history_path(slug), session_path(slug)):
         path.unlink(missing_ok=True)
+    shutil.rmtree(screenshots_dir(slug), ignore_errors=True)
 
 
 def load_history(slug: str) -> list[dict]:
@@ -102,13 +104,30 @@ def update_run(slug: str, run_id: str, patch: dict) -> None:
             return
 
 
-def append_run(slug: str, run: dict, limit: Optional[int] = MAX_HISTORY) -> None:
-    """Adiciona uma execução (mais recente primeiro) e limita o tamanho."""
+def _prune_step_shots(slug: str, run: dict) -> None:
+    """Apaga as imagens dos passos (`<id>-s*`) de uma execução; mantém as de falha (`<id>-fail-*`)."""
+    rid = run.get("id")
+    for shot in screenshots_dir(slug).glob(f"{rid}-s*"):
+        shot.unlink(missing_ok=True)
+    for test in run.get("tests", []):
+        for st in test.get("steps", []):
+            if str(st.get("screenshot") or "").startswith(f"{rid}-s"):
+                st["screenshot"] = None
+    run["screenshots_pruned"] = True
+
+
+def append_run(slug: str, run: dict, limit: Optional[int] = MAX_HISTORY,
+               keep_shots: Optional[int] = None) -> None:
+    """Adiciona uma execução (mais recente primeiro), limita o histórico e a retenção de imagens."""
     history = load_history(slug)
     history.insert(0, run)
     if limit and len(history) > limit:
-        for old in history[limit:]:  # remove os screenshots das execuções descartadas
-            for shot in screenshots_dir(slug).glob(f"{old.get('id')}-*.png"):
+        for old in history[limit:]:  # remove todos os screenshots das execuções descartadas
+            for shot in screenshots_dir(slug).glob(f"{old.get('id')}-*"):
                 shot.unlink(missing_ok=True)
         history = history[:limit]
+    if keep_shots:
+        for old in history[keep_shots:]:
+            if old.get("screenshots") and not old.get("screenshots_pruned"):
+                _prune_step_shots(slug, old)
     _atomic_write(history_path(slug), history)

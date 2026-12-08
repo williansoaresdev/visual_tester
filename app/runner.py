@@ -43,6 +43,16 @@ def _render(text: Optional[str], variables: dict[str, str]) -> Optional[str]:
     return re.sub(r"\{\{\s*([^}]+?)\s*\}\}", repl, text)
 
 
+def _sleep(seconds: float, stop: threading.Event) -> None:
+    """Espera em fatias curtas para o botão Parar responder rápido."""
+    end = time.monotonic() + seconds
+    while not stop.is_set():
+        left = end - time.monotonic()
+        if left <= 0:
+            return
+        time.sleep(min(0.2, left))
+
+
 def _require(step: Step, field: str) -> str:
     val = getattr(step, field)
     if val is None or val == "":
@@ -110,8 +120,13 @@ def _exec_step(page, context, step: Step, vars_: dict[str, str], ctx: dict) -> N
                 raise StepError(f"URL esperada contendo {val!r}, atual: {page.url!r}.")
             time.sleep(0.1)
     elif t == "screenshot":
-        path = ctx["shot_path"]("manual")
-        page.screenshot(path=str(path), full_page=True)
+        path = ctx["shot_path"](ctx["tag"])
+        page.screenshot(path=str(path), type="jpeg", quality=ctx["quality"], full_page=True)
+        ctx["last_shot"] = path.name
+    elif t == "wait":
+        if step.wait_s is None or step.wait_s <= 0:
+            raise StepError("O passo 'wait' exige 'wait_s' maior que 0.")
+        _sleep(step.wait_s, ctx["stop"])
     elif t == "save_session":
         context.storage_state(path=str(storage.session_path(ctx["slug"])))
     else:  # pragma: no cover - o Literal já valida
@@ -151,7 +166,7 @@ def run_project(
 
     def shot_path(tag: str):
         shots.mkdir(parents=True, exist_ok=True)
-        return shots / f"{run_id}-{tag}-{int(time.time() * 1000)}.png"
+        return shots / f"{run_id}-{tag}-{int(time.time() * 1000)}.jpg"
 
     emit({"event": "run_start", "run_id": run_id, "slug": slug, "total_steps": total,
           "total_tests": len(project.tests)})
@@ -169,10 +184,12 @@ def run_project(
                         ctx_kwargs["storage_state"] = str(sess)
                     context = browser.new_context(**ctx_kwargs)
                     page = context.new_page()
-                    ctx = {"timeout": project.default_timeout_ms, "slug": slug, "shot_path": shot_path}
+                    ctx = {"timeout": project.default_timeout_ms, "slug": slug, "shot_path": shot_path,
+                           "quality": project.screenshot_quality, "stop": stop_event,
+                           "tag": "", "last_shot": None}
 
                     t_rec = {"name": test.name, "status": "success", "steps_total": len(test.steps),
-                             "steps_ok": 0, "failed_step": None}
+                             "steps_ok": 0, "failed_step": None, "steps": []}
                     emit({"event": "test_start", "test_index": ti, "name": test.name,
                           "steps": len(test.steps)})
 
@@ -187,6 +204,8 @@ def run_project(
                         emit({"event": "step_start", "test_index": ti, "step_index": si,
                               "type": step.type, "name": label, "done": done, "total": total})
                         t0 = time.monotonic()
+                        ctx["tag"] = f"s{ti}-{si}"
+                        ctx["last_shot"] = None
                         try:
                             _exec_step(page, context, step, plain, ctx)
                         except (StepError, PlaywrightError) as exc:
@@ -194,10 +213,14 @@ def run_project(
                             shot = None
                             try:
                                 p = shot_path("fail")
-                                page.screenshot(path=str(p), full_page=True)
+                                page.screenshot(path=str(p), type="jpeg", quality=project.screenshot_quality,
+                                                full_page=True)
                                 shot = p.name
                             except Exception:
                                 pass
+                            t_rec["steps"].append({"index": si, "type": step.type, "label": label,
+                                                   "status": "fail", "screenshot": shot, "error": error,
+                                                   "duration_ms": int((time.monotonic() - t0) * 1000)})
                             failed += 1
                             done += 1
                             t_rec["status"] = "failed"
@@ -214,12 +237,27 @@ def run_project(
                             if project.stop_on_first_failure:
                                 aborted = True
                             break
+                        duration_ms = int((time.monotonic() - t0) * 1000)
+                        # espera opcional depois do passo (o `wait` já é a própria espera)
+                        delay = step.wait_s if step.wait_s is not None else project.step_delay_s
+                        if step.type != "wait" and delay > 0:
+                            _sleep(delay, stop_event)
+                        shot = ctx["last_shot"]  # screenshot manual já tirado
+                        capture = step.screenshot if step.screenshot is not None else project.screenshot_every_step
+                        if shot is None and capture:
+                            try:
+                                p = shot_path(ctx["tag"])
+                                page.screenshot(path=str(p), type="jpeg", quality=project.screenshot_quality)
+                                shot = p.name
+                            except Exception:
+                                pass
+                        t_rec["steps"].append({"index": si, "type": step.type, "label": label,
+                                               "status": "ok", "screenshot": shot, "duration_ms": duration_ms})
                         ok += 1
                         done += 1
                         t_rec["steps_ok"] += 1
                         emit({"event": "step_ok", "test_index": ti, "step_index": si,
-                              "type": step.type, "name": label,
-                              "duration_ms": int((time.monotonic() - t0) * 1000),
+                              "type": step.type, "name": label, "duration_ms": duration_ms,
                               "done": done, "total": total})
 
                     context.close()
@@ -251,7 +289,8 @@ def run_project(
                    "tests_ok": sum(1 for t in tests_out if t["status"] == "success")},
         "tests": tests_out,
     }
+    run["screenshots"] = sum(1 for t in tests_out for s in t.get("steps", []) if s.get("screenshot"))
     if save_history:
-        storage.append_run(slug, run)
+        storage.append_run(slug, run, keep_shots=project.keep_screenshots_runs)
     emit({"event": "run_end", "run": run})
     return run
