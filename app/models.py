@@ -20,6 +20,7 @@ StepType = Literal[
     "screenshot",
     "save_session",
     "wait",
+    "run_js",
 ]
 
 
@@ -29,6 +30,8 @@ class Step(BaseModel):
     selector: Optional[str] = None      # CSS, text=..., [data-testid=...]
     value: Optional[str] = None         # texto, opção, tecla, trecho esperado
     url: Optional[str] = None
+    # Só em `run_js`: se informado, o retorno do código (como texto) deve ser igual a isto.
+    expect: Optional[str] = None
     timeout_ms: Optional[int] = Field(default=None, gt=0)
     # Em `wait`: duração da espera. Nos demais: espera DEPOIS do passo (None = usa step_delay_s do projeto).
     wait_s: Optional[float] = Field(default=None, ge=0, le=3600)

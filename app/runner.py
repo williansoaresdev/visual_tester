@@ -5,6 +5,7 @@ testes do projeto continuam; com `stop_on_first_failure` a execução inteira pa
 O progresso é emitido por callback `on_event(dict)`.
 """
 
+import json
 import re
 import threading
 import time
@@ -58,6 +59,28 @@ def _require(step: Step, field: str) -> str:
     if val is None or val == "":
         raise StepError(f"O passo '{step.type}' exige o campo '{field}'.")
     return val
+
+
+def _run_js(page, code: str, expect: Optional[str], timeout_ms: int) -> None:
+    """Executa JavaScript no contexto da página (acessa funções/variáveis globais do sistema testado).
+
+    O código vira o corpo de uma função assíncrona: aceita `await` e `return`. Exceção => passo falha.
+    """
+    script = (
+        "() => Promise.race(["
+        "(async () => {\n" + code + "\n})(),"
+        "new Promise((_, rej) => setTimeout(() => rej(new Error('run_js excedeu o timeout de "
+        + str(timeout_ms) + " ms')), " + str(timeout_ms) + "))])"
+    )
+    try:
+        result = page.evaluate(script)
+    except PlaywrightError as exc:
+        first = str(exc).strip().splitlines()[0] if str(exc).strip() else repr(exc)
+        raise StepError(f"Erro no JavaScript: {first}") from None
+    if expect is not None:
+        got = result if isinstance(result, str) else json.dumps(result, ensure_ascii=False)
+        if got != expect:
+            raise StepError(f"Retorno do JavaScript {got[:120]!r} diferente do esperado {expect!r}.")
 
 
 def _exec_step(page, context, step: Step, vars_: dict[str, str], ctx: dict) -> None:
@@ -129,6 +152,9 @@ def _exec_step(page, context, step: Step, vars_: dict[str, str], ctx: dict) -> N
         _sleep(step.wait_s, ctx["stop"])
     elif t == "save_session":
         context.storage_state(path=str(storage.session_path(ctx["slug"])))
+    elif t == "run_js":
+        _require(step, "value")
+        _run_js(page, val, _render(step.expect, vars_), timeout)
     else:  # pragma: no cover - o Literal já valida
         raise StepError(f"Tipo de passo desconhecido: {t}")
 

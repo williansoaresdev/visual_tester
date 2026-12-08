@@ -97,6 +97,18 @@ Use o prefixo:
 
 Se vários elementos casarem, vale o **primeiro na ordem do HTML** (mesmo que esteja oculto, caso em que o clique
 espera e dá timeout). Por isso, prefira `button:has-text(...)` ou um seletor mais específico quando o texto aparece em mais de um lugar.
+**Executar JavaScript:** o passo `run_js` roda código na própria página, no mesmo contexto do sistema testado
+(enxerga as funções e variáveis globais dele). O código é o corpo de uma função assíncrona: aceita `await` e
+`return`, mas o retorno é opcional.
+```json
+{ "type": "run_js", "value": "ExecutarClickMenu('MnuCalculo');" }
+{ "type": "run_js", "value": "return document.title", "expect": "Cálculo" }
+```
+Se o código lançar exceção (ou a função não existir) o passo falha com a mensagem; com `expect`, o retorno (como
+texto) precisa ser igual. Aceita `{{variaveis}}` e respeita `timeout_ms`. No editor visual o código é uma linha;
+para vários comandos use `;` ou o modo JSON (`
+`). O código tem acesso total à página: só rode projetos em que
+você confia (principalmente JSONs importados).
 Um teste com `"reuse_session": true` começa já logado com a sessão gravada por um passo `save_session`.
 Cada teste abre uma aba nova e isolada. Com `"continue_page": true`, o teste **reaproveita a aba do teste
 anterior** (mesma página, sem recarregar), então não precisa de `goto` no início. Se o teste anterior falhou,
@@ -162,6 +174,7 @@ python tests\smoke_runner.py   # executor
 python tests\smoke_screens.py  # espera por passo, screenshots JPEG, retenção, Parar durante espera
 python tests\smoke_schedule.py # agendamento: validação, próximas execuções, fila única, sobreposição, pausa, trava
 python tests\smoke_continue.py  # continue_page: reaproveitar a aba do teste anterior
+python tests\smoke_js.py        # run_js: executar JavaScript na página
 python tests\smoke_api.py      # API + SSE (usa pasta temporária, não toca em projects/)
 python tests\smoke_webhook.py  # webhooks Slack/Teams contra um servidor de captura local
 ```

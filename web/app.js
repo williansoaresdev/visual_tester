@@ -433,12 +433,14 @@ const STEP_TYPES = {
   screenshot: { label: "Screenshot", f: [] },
   save_session: { label: "Salvar sessão", f: [] },
   wait: { label: "Esperar (s)", f: ["wait_s"] },
+  run_js: { label: "Executar JavaScript", f: ["value", "expect"] },
 };
 const PLACEHOLDER = {
   selector: "#id, .classe, text=Entrar",
   url: "{{start_url}} ou https://…",
   value: { fill: "texto ou {{variavel}}", select: "texto ou valor da opção", press: "Enter (selector opcional)",
-    assert_text: "texto esperado", assert_url: "trecho da URL" },
+    assert_text: "texto esperado", assert_url: "trecho da URL", run_js: "ExecutarClickMenu('MnuCalculo'); (aceita await/return)" },
+  expect: "retorno esperado (opcional)",
 };
 
 const blankProject = () => ({
