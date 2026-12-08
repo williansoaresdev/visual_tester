@@ -1,0 +1,17 @@
+# Ambiente virtual
+.venv/
+venv/
+
+# Python
+__pycache__/
+*.pyc
+
+# Dados locais (config, histórico, sessões, screenshots, segredos)
+projects/*
+!projects/.gitkeep
+
+# Playwright / IDE / SO
+.playwright/
+.vscode/
+.idea/
+Thumbs.db
