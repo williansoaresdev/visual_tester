@@ -56,6 +56,9 @@ def main() -> int:
     left = sorted(p.name for p in shots.glob("*.png"))
     checks["histórico limitado (mais recente 1º)"] = [r["id"] for r in hist] == ["run4", "run3", "run2"]
     checks["screenshots antigos removidos"] = left == ["run2-fail-1.png", "run3-fail-1.png", "run4-fail-1.png"]
+    (storage.PROJECTS_DIR / ".scheduler.json").write_text("{}", encoding="utf-8")
+    checks["arquivo interno .scheduler.json não vira projeto"] = ".scheduler" not in storage.list_slugs()
+    (storage.PROJECTS_DIR / ".scheduler.json").unlink()
     checks["escrita atômica sem .tmp"] = not list(storage.PROJECTS_DIR.glob("*.tmp"))
 
     # list_slugs ignora arquivos auxiliares

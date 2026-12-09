@@ -65,7 +65,8 @@ def list_slugs() -> list[str]:
     return sorted(
         p.name[: -len(".json")]
         for p in PROJECTS_DIR.glob("*.json")
-        if not p.name.endswith((".history.json", ".session.json"))
+        if not p.name.startswith(".")  # arquivos internos (ex.: .scheduler.json) não são projetos
+        and not p.name.endswith((".history.json", ".session.json"))
     )
 
 
