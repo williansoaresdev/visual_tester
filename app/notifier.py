@@ -59,9 +59,11 @@ def build_slack(project_name: str, run: dict) -> dict:
              f"⏱ Tempo total: *{s['duration']}*  ·  Passos: *{s['steps']}*  ·  Testes: *{s['tests']}*"]
     if s["failure"]:
         lines.append(f"Falha: `{_slack_escape(s['failure'])}`")
+    # Sem "text" no nível raiz: ele apareceria como uma linha extra acima do anexo (título duplicado).
+    # O `fallback` do anexo é o que aparece em notificações push e clientes sem suporte a anexos.
     return {
-        "text": title,  # fallback para notificações
-        "attachments": [{"color": COLORS[s["status"]], "mrkdwn_in": ["text"], "text": "\n".join(lines)}],
+        "attachments": [{"fallback": title, "color": COLORS[s["status"]], "mrkdwn_in": ["text"],
+                         "text": "\n".join(lines)}],
     }
 
 

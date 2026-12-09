@@ -77,6 +77,7 @@ def main() -> int:
 
     # --- payloads
     slack = notifier.build_slack("Proj", bad_run)
+    checks["slack: sem texto duplicado no nível raiz"] = "text" not in slack and bool(slack["attachments"][0]["fallback"])
     checks["slack: cor e tempo"] = slack["attachments"][0]["color"] == "#e01e5a" and "3.2s" in slack["attachments"][0]["text"]
     checks["slack: falha escapada"] = "Login &lt;x&gt; › passo 3" in slack["attachments"][0]["text"] and "&amp;" in slack["attachments"][0]["text"]
     teams = notifier.build_teams("Proj", ok_run)
@@ -124,7 +125,7 @@ def main() -> int:
     client = TestClient(create_app())
     CAPTURED.clear()
     r = client.post("/api/webhook/test", json={"type": "slack", "url": hook_url + "/t"})
-    checks["rota de teste envia"] = r.json().get("ok") is True and CAPTURED and "Teste do Visual Tester" in CAPTURED[0]["json"]["text"]
+    checks["rota de teste envia"] = r.json().get("ok") is True and CAPTURED and "Teste do Visual Tester" in CAPTURED[0]["json"]["attachments"][0]["text"]
     checks["rota de teste valida"] = client.post("/api/webhook/test", json={"type": "x"}).status_code == 422
 
     hook.shutdown()
