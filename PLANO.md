@@ -98,7 +98,7 @@ tempo total, passos ok/total e, em caso de falha, qual teste/passo e o erro.
   em cada passo. Tirado depois da espera, em **JPEG** (qualidade `screenshot_quality`, padrão 50, só a área visível).
   Screenshots de falha e do passo `screenshot` são de página inteira, também em JPEG.
 - **Retenção:** `keep_screenshots_runs` (padrão **20**): só as últimas N execuções mantêm as imagens dos passos;
-  as de falha ficam enquanto a execução estiver no histórico (200).
+  as de falha ficam enquanto a execução estiver no histórico (`keep_runs`, padrão 50).
 - **Histórico:** cada execução guarda a lista de passos (status, duração, screenshot) e ganha o botão
   **▶ Apresentação**: visualizador sequencial com avançar/voltar (botões e setas), legenda, miniaturas e autoplay.
 

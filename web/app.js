@@ -445,7 +445,7 @@ const PLACEHOLDER = {
 
 const blankProject = () => ({
   name: "", start_url: "https://", headless: false, default_timeout_ms: 10000, stop_on_first_failure: false,
-  step_delay_s: 0, screenshot_every_step: false, screenshot_quality: 50, keep_screenshots_runs: 20,
+  step_delay_s: 0, screenshot_every_step: false, screenshot_quality: 50, keep_screenshots_runs: 20, keep_runs: 50,
   webhook: null, schedule: normalizeSchedule(null), variables: [], tests: [{ name: "Teste 1", reuse_session: false, steps: [{ type: "goto", url: "{{start_url}}" }] }],
 });
 
@@ -479,6 +479,7 @@ function toProject(d) {
     stop_on_first_failure: d.stop_on_first_failure, variables,
     step_delay_s: Number(d.step_delay_s) || 0, screenshot_every_step: !!d.screenshot_every_step,
     screenshot_quality: Number(d.screenshot_quality) || 50, keep_screenshots_runs: Number(d.keep_screenshots_runs) || 20,
+    keep_runs: Number(d.keep_runs) || 50,
     webhook: d.webhook && d.webhook.url.trim() ? d.webhook : null,
     schedule: scheduleToApi(d.schedule),
     tests: d.tests.map((t) => ({ ...t, steps: t.steps.map(cleanStep) })),
@@ -524,7 +525,8 @@ async function editorView(slug) {
   const bind = (obj, key, type) => (e) => {
     obj[key] = type === "check" ? e.target.checked : e.target.value;
   };
-  const field = (label, input) => h("label", { class: "f" }, label, input);
+  const hint = (text) => h("span", { class: "hint", title: text, "aria-label": text }, "ⓘ");
+  const field = (label, input, tip) => h("label", { class: "f" }, h("span", { class: "lbl" }, label, tip ? hint(tip) : null), input);
   const check = (label, obj, key) =>
     h("label", { class: "check" }, h("input", { type: "checkbox", checked: obj[key], onchange: bind(obj, key, "check") }), label);
 
@@ -539,9 +541,14 @@ async function editorView(slug) {
           check("Navegador oculto (headless)", draft, "headless"),
           check("Parar tudo na primeira falha", draft, "stop_on_first_failure"),
           check("Screenshot de cada passo", draft, "screenshot_every_step")),
-        field("Espera após cada passo (s)", h("input", { type: "number", min: 0, step: 0.1, value: draft.step_delay_s, oninput: bind(draft, "step_delay_s") })),
-        field("Qualidade do JPEG (10–95)", h("input", { type: "number", min: 10, max: 95, value: draft.screenshot_quality, oninput: bind(draft, "screenshot_quality") })),
-        field("Guardar imagens dos passos das últimas N execuções", h("input", { type: "number", min: 1, value: draft.keep_screenshots_runs, oninput: bind(draft, "keep_screenshots_runs") }))))),
+        field("Espera após cada passo (s)", h("input", { type: "number", min: 0, step: 0.1, value: draft.step_delay_s, oninput: bind(draft, "step_delay_s") }),
+          "Pausa aplicada depois de cada passo, útil para acompanhar o teste na tela. Cada passo pode sobrescrever."),
+        field("Qualidade do JPEG (10–95)", h("input", { type: "number", min: 10, max: 95, value: draft.screenshot_quality, oninput: bind(draft, "screenshot_quality") }),
+          "Qualidade do JPEG dos screenshots. Menor = menos espaço em disco."),
+        field("Execuções com imagens", h("input", { type: "number", min: 1, value: draft.keep_screenshots_runs, oninput: bind(draft, "keep_screenshots_runs") }),
+          "Só as últimas N execuções guardam as imagens dos passos (as imagens de falha ficam enquanto a execução estiver no histórico)."),
+        field("Execuções no histórico", h("input", { type: "number", min: 1, value: draft.keep_runs ?? 50, oninput: bind(draft, "keep_runs") }),
+          "Só as últimas N execuções ficam no histórico. As mais antigas são apagadas do JSON e da pasta de imagens.")))),
 
       h("h2", {}, "Webhook (Slack ou Teams)"),
       h("div", { class: "section" }, h("div", { class: "card" }, h("div", { class: "form-grid" },
@@ -601,8 +608,9 @@ async function editorView(slug) {
           field("Modo", h("select", { value: sc.mode, onchange: (e) => { sc.mode = e.target.value; render(); } },
             h("option", { value: "interval" }, "A cada N minutos"), h("option", { value: "daily" }, "Diário, em horários fixos"),
             h("option", { value: "cron" }, "Expressão cron"))),
-          sc.mode === "interval" ? field("A cada (minutos) — conta a partir de quando o app abre",
-            h("input", { type: "number", min: 1, value: sc.every_minutes, oninput: bind(sc, "every_minutes") })) : null,
+          sc.mode === "interval" ? field("A cada (minutos)",
+            h("input", { type: "number", min: 1, value: sc.every_minutes, oninput: bind(sc, "every_minutes") }),
+            "A contagem começa quando o app é aberto (não é alinhada ao relógio).") : null,
           sc.mode === "daily" ? field("Horários (HH:MM, separados por vírgula)",
             h("input", { type: "text", value: sc.timesText, placeholder: "09:00, 14:30", oninput: bind(sc, "timesText") })) : null,
           sc.mode === "daily" ? h("div", { class: "f" }, "Dias da semana",

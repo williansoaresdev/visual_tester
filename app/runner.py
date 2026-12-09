@@ -351,6 +351,7 @@ def run_project(
     }
     run["screenshots"] = sum(1 for t in tests_out for s in t.get("steps", []) if s.get("screenshot"))
     if save_history:
-        storage.append_run(slug, run, keep_shots=project.keep_screenshots_runs)
+        storage.append_run(slug, run, limit=project.keep_runs,
+                           keep_shots=project.keep_screenshots_runs)
     emit({"event": "run_end", "run": run})
     return run

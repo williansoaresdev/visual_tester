@@ -150,12 +150,12 @@ class SchedulerService:
         try:
             self.manager.start(slug, source="scheduled")
         except RuntimeError:
-            self._record_skip(slug, project.name)
+            self._record_skip(slug, project.name, project.keep_runs)
         except Exception as exc:
             print(f"[agendador] não foi possível iniciar '{slug}': {exc}")
 
     @staticmethod
-    def _record_skip(slug: str, name: str) -> None:
+    def _record_skip(slug: str, name: str, limit: int = storage.MAX_HISTORY) -> None:
         now = datetime.now().astimezone().isoformat(timespec="seconds")
         storage.append_run(slug, {
             "id": uuid.uuid4().hex[:12], "started_at": now, "finished_at": now, "duration_s": 0,
@@ -164,7 +164,7 @@ class SchedulerService:
             "totals": {"steps_total": 0, "steps_ok": 0, "steps_failed": 0, "steps_skipped": 0,
                        "tests_total": 0, "tests_ok": 0},
             "tests": [],
-        })
+        }, limit=limit)
         bus.publish({"event": "run_skipped", "slug": slug, "name": name})
 
 

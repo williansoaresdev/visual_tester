@@ -105,6 +105,7 @@ class Project(BaseModel):
     screenshot_every_step: bool = False
     screenshot_quality: int = Field(default=50, ge=10, le=95)   # JPEG
     keep_screenshots_runs: int = Field(default=20, ge=1, le=1000)
+    keep_runs: int = Field(default=50, ge=1, le=5000)  # execuções guardadas no histórico (e suas imagens)
     webhook: Optional[Webhook] = None
     schedule: Schedule = Field(default_factory=Schedule)
     # aceita "chave": "valor" ou "chave": {"value": "...", "secret": true}

@@ -41,6 +41,7 @@ Tudo **desligado por padrão**; ajuste no editor do projeto quando precisar:
 | `screenshot_every_step` | `false` | Tira um screenshot depois de cada passo, mesmo com sucesso |
 | `screenshot_quality` | `50` | Qualidade do JPEG (10–95); menor = menos disco |
 | `keep_screenshots_runs` | `20` | Só as últimas N execuções guardam as imagens dos passos |
+| `keep_runs` | `50` | Só as últimas N execuções ficam no histórico; as mais antigas são apagadas do JSON **e** da pasta de imagens |
 
 Em cada passo é possível sobrescrever: `wait_s` (espera depois deste passo; `0` desliga) e `screenshot` (`true`/`false`).
 O passo `wait` espera `wait_s` segundos (o botão Parar interrompe a espera na hora). Todas as imagens são JPEG
@@ -49,7 +50,7 @@ só da área visível, exceto as de falha e as do passo `screenshot`, que pegam 
 No **Histórico**, o botão **▶ Apresentação** abre as imagens da execução em sequência: avançar/voltar pelos botões ou
 setas do teclado (`Home`/`End` pulam para o início/fim, `Espaço` liga o modo automático, `Esc` fecha), legenda com
 teste, passo e erro, e faixa de miniaturas. Abre no primeiro passo que falhou, se houver.
-As imagens de falha ficam enquanto a execução estiver no histórico (200); as dos passos seguem a retenção acima.
+As imagens de falha ficam enquanto a execução estiver no histórico (`keep_runs`); as dos passos seguem a retenção acima.
 
 ## Dashboard
 
@@ -123,7 +124,7 @@ Arquivos gerados por projeto em `projects/`: `<slug>.json` (config), `<slug>.his
   saem em branco), seguro para compartilhar. Para incluir tudo: `/api/projects/<slug>/export?secrets=true`.
 - **Importar JSON** (tela de projetos): cria um projeto a partir de um arquivo e abre o editor para você preencher
   senhas e webhook. Se o nome já existir, o slug ganha sufixo (`-2`).
-- O histórico mantém as últimas 200 execuções; os screenshots das execuções descartadas são apagados,
+- O histórico mantém as últimas `keep_runs` execuções (padrão 50); os screenshots das execuções descartadas são apagados,
   assim como todas as imagens quando o projeto é excluído.
 
 ## Webhooks (Slack e Teams)

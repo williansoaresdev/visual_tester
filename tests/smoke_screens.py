@@ -101,6 +101,20 @@ def main() -> int:
     checks["retenção: registro marcado"] = hist[2].get("screenshots_pruned") is True and hist[2]["tests"][0]["steps"][0]["screenshot"] is None
     checks["retenção: execuções recentes intactas"] = not hist[0].get("screenshots_pruned") and hist[0]["tests"][0]["steps"][0]["screenshot"]
 
+    # 6b) keep_runs: histórico limitado a N execuções; JSON e imagens (inclusive de falha) dos antigos somem
+    slug3 = "ret-runs"
+    p = make(screenshot_every_step=True, keep_runs=2,
+             tests=[{"name": "f", "steps": [{"type": "goto", "url": "{{start_url}}"},
+                                            {"type": "click", "selector": "#nao-existe", "timeout_ms": 300}]}])
+    storage.save_project(slug3, p)
+    ids3 = [run_project(slug3, p)["id"] for _ in range(4)]
+    hist3 = storage.load_history(slug3)
+    d3 = storage.screenshots_dir(slug3)
+    left3 = {f.name.split("-")[0] for f in d3.glob("*.jpg")}
+    checks["keep_runs: histórico tem só as 2 últimas"] = [r["id"] for r in hist3] == [ids3[3], ids3[2]]
+    checks["keep_runs: imagens (passo e falha) das antigas apagadas"] = left3 == {ids3[2], ids3[3]}
+    storage.delete_project(slug3)
+
     # 7) API serve .jpg
     client = TestClient(create_app())
     name = hist[0]["tests"][0]["steps"][0]["screenshot"]
