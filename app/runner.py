@@ -83,6 +83,12 @@ def _run_js(page, code: str, expect: Optional[str], timeout_ms: int) -> None:
             raise StepError(f"Retorno do JavaScript {got[:120]!r} diferente do esperado {expect!r}.")
 
 
+def _dialogs_field(dlg: dict, mark: int) -> dict:
+    """Diálogos (alert/confirm/prompt) que apareceram durante o passo, para o histórico."""
+    new = [{"type": d["type"], "message": d["message"][:300]} for d in dlg["list"][mark:]]
+    return {"dialogs": new} if new else {}
+
+
 def _exec_step(page, context, step: Step, vars_: dict[str, str], ctx: dict) -> None:
     timeout = step.timeout_ms or ctx["timeout"]
     sel = _render(step.selector, vars_)
@@ -152,6 +158,28 @@ def _exec_step(page, context, step: Step, vars_: dict[str, str], ctx: dict) -> N
         _sleep(step.wait_s, ctx["stop"])
     elif t == "save_session":
         context.storage_state(path=str(storage.session_path(ctx["slug"])))
+    elif t == "on_dialog":
+        mode = (val or "accept").strip().lower()
+        if mode in ("accept", "aceitar", "ok"):
+            ctx["dialog"]["action"] = "accept"
+        elif mode in ("dismiss", "recusar", "cancelar"):
+            ctx["dialog"]["action"] = "dismiss"
+        else:
+            raise StepError("O passo 'on_dialog' aceita 'accept' (aceitar) ou 'dismiss' (recusar).")
+        ctx["dialog"]["text"] = _render(step.expect, vars_)
+    elif t == "assert_dialog":
+        _require(step, "value")
+        deadline = time.monotonic() + timeout / 1000
+        while True:
+            for d in ctx["dialog"]["list"]:
+                if not d["consumed"] and val in d["message"]:
+                    d["consumed"] = True
+                    return
+            if time.monotonic() > deadline:
+                seen = [d["message"][:80] for d in ctx["dialog"]["list"]]
+                raise StepError(f"Nenhum alert/confirm/prompt contendo {val!r} (apareceram: {seen})."
+                                if seen else f"Nenhum alert/confirm/prompt apareceu (esperado: {val!r}).")
+            page.wait_for_timeout(100)  # processa os eventos de diálogo
     elif t == "run_js":
         _require(step, "value")
         _run_js(page, val, _render(step.expect, vars_), timeout)
@@ -203,6 +231,19 @@ def run_project(
             browser = pw.chromium.launch(headless=project.headless)
             context = page = None
             prev_status = None
+            dlg = {"list": [], "action": "accept", "text": None}
+
+            def on_dialog(d):  # alert/confirm/prompt: registra e responde (sem isso o Playwright os fecha em silêncio)
+                dlg["list"].append({"type": d.type, "message": d.message, "consumed": False})
+                try:
+                    if dlg["action"] == "dismiss":
+                        d.dismiss()
+                    elif d.type == "prompt" and dlg["text"] is not None:
+                        d.accept(dlg["text"])
+                    else:
+                        d.accept()
+                except PlaywrightError:
+                    pass
             try:
                 for ti, test in enumerate(project.tests):
                     if aborted or stop_event.is_set():
@@ -239,9 +280,11 @@ def run_project(
                             ctx_kwargs["storage_state"] = str(sess)
                         context = browser.new_context(**ctx_kwargs)
                         page = context.new_page()
+                        page.on("dialog", on_dialog)
                     ctx = {"timeout": project.default_timeout_ms, "slug": slug, "shot_path": shot_path,
                            "quality": project.screenshot_quality, "stop": stop_event,
-                           "tag": "", "last_shot": None}
+                           "tag": "", "last_shot": None, "dialog": dlg}
+                    dlg.update(list=[], action="accept", text=None)
 
                     t_rec = {"name": test.name, "status": "success", "steps_total": len(test.steps),
                              "steps_ok": 0, "failed_step": None, "steps": []}
@@ -261,6 +304,7 @@ def run_project(
                         t0 = time.monotonic()
                         ctx["tag"] = f"s{ti}-{si}"
                         ctx["last_shot"] = None
+                        dmark = len(dlg["list"])
                         try:
                             _exec_step(page, context, step, plain, ctx)
                         except (StepError, PlaywrightError) as exc:
@@ -275,7 +319,8 @@ def run_project(
                                 pass
                             t_rec["steps"].append({"index": si, "type": step.type, "label": label,
                                                    "status": "fail", "screenshot": shot, "error": error,
-                                                   "duration_ms": int((time.monotonic() - t0) * 1000)})
+                                                   "duration_ms": int((time.monotonic() - t0) * 1000),
+                                                   **_dialogs_field(dlg, dmark)})
                             failed += 1
                             done += 1
                             t_rec["status"] = "failed"
@@ -307,13 +352,14 @@ def run_project(
                             except Exception:
                                 pass
                         t_rec["steps"].append({"index": si, "type": step.type, "label": label,
-                                               "status": "ok", "screenshot": shot, "duration_ms": duration_ms})
+                                               "status": "ok", "screenshot": shot, "duration_ms": duration_ms,
+                                               **_dialogs_field(dlg, dmark)})
                         ok += 1
                         done += 1
                         t_rec["steps_ok"] += 1
                         emit({"event": "step_ok", "test_index": ti, "step_index": si,
                               "type": step.type, "name": label, "duration_ms": duration_ms,
-                              "done": done, "total": total})
+                              "done": done, "total": total, **_dialogs_field(dlg, dmark)})
 
                     prev_status = t_rec["status"]
                     tests_out.append(t_rec)

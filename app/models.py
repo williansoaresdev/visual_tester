@@ -21,6 +21,8 @@ StepType = Literal[
     "save_session",
     "wait",
     "run_js",
+    "on_dialog",
+    "assert_dialog",
 ]
 
 
@@ -30,7 +32,8 @@ class Step(BaseModel):
     selector: Optional[str] = None      # CSS, text=..., [data-testid=...]
     value: Optional[str] = None         # texto, opção, tecla, trecho esperado
     url: Optional[str] = None
-    # Só em `run_js`: se informado, o retorno do código (como texto) deve ser igual a isto.
+    # `run_js`: se informado, o retorno do código (como texto) deve ser igual a isto.
+    # `on_dialog`: texto a digitar quando o diálogo for um prompt().
     expect: Optional[str] = None
     timeout_ms: Optional[int] = Field(default=None, gt=0)
     # Em `wait`: duração da espera. Nos demais: espera DEPOIS do passo (None = usa step_delay_s do projeto).

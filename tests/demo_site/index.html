@@ -9,6 +9,11 @@
     <label><input id="lembrar" type="checkbox"> Lembrar</label>
     <button type="submit" id="entrar">Entrar</button>
   </form>
+  <button id="alerta" onclick="alert('CPF inválido')">alert</button>
+  <button id="confirma" onclick="document.getElementById('res').textContent = confirm('Excluir?') ? 'sim' : 'nao'">confirm</button>
+  <button id="pergunta" onclick="document.getElementById('res').textContent = prompt('Nome?', 'padrao')">prompt</button>
+  <button id="atrasado" onclick="setTimeout(() => alert('Depois de um tempo'), 300)">atrasado</button>
+  <span id="res"></span>
   <div id="painel" class="dashboard" style="display:none"></div>
   <script>
     document.getElementById("login-form").addEventListener("submit", e => {

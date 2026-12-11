@@ -110,6 +110,13 @@ texto) precisa ser igual. Aceita `{{variaveis}}` e respeita `timeout_ms`. No edi
 para vários comandos use `;` ou o modo JSON (`
 `). O código tem acesso total à página: só rode projetos em que
 você confia (principalmente JSONs importados).
+**Alert / confirm / prompt:** os diálogos do JavaScript são capturados em cada teste (aparecem no histórico, no passo
+que os causou, como `💬 alert: CPF inválido`) e, por padrão, **aceitos** automaticamente.
+- `assert_dialog`: valida a mensagem (contém o texto). Vem **depois** do passo que dispara o diálogo e espera até o
+  timeout; cada diálogo só é validado uma vez. `{ "type": "assert_dialog", "value": "CPF inválido" }`
+- `on_dialog`: define como responder os diálogos seguintes (vem **antes** da ação): `"value": "dismiss"` recusa
+  (Cancelar), `"accept"` aceita; em `prompt()` o `expect` é o texto digitado. Vale até o fim do teste ou até outro
+  `on_dialog`. `{ "type": "on_dialog", "value": "dismiss" }`
 Um teste com `"reuse_session": true` começa já logado com a sessão gravada por um passo `save_session`.
 Cada teste abre uma aba nova e isolada. Com `"continue_page": true`, o teste **reaproveita a aba do teste
 anterior** (mesma página, sem recarregar), então não precisa de `goto` no início. Se o teste anterior falhou,
@@ -176,6 +183,7 @@ python tests\smoke_screens.py  # espera por passo, screenshots JPEG, retenção,
 python tests\smoke_schedule.py # agendamento: validação, próximas execuções, fila única, sobreposição, pausa, trava
 python tests\smoke_continue.py  # continue_page: reaproveitar a aba do teste anterior
 python tests\smoke_js.py        # run_js: executar JavaScript na página
+python tests\smoke_dialog.py    # alert/confirm/prompt: captura, assert_dialog, on_dialog
 python tests\smoke_api.py      # API + SSE (usa pasta temporária, não toca em projects/)
 python tests\smoke_webhook.py  # webhooks Slack/Teams contra um servidor de captura local
 ```

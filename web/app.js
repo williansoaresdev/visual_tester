@@ -123,6 +123,7 @@ function openSlideshow(slug, run) {
     cap.replaceChildren(
       h("div", {}, h("b", {}, `${s.status === "ok" ? "✔" : "✖"} ${s.test} › passo ${s.index + 1}`), ` · ${s.label}`,
         h("span", { class: "muted" }, ` · ${s.duration_ms ?? 0} ms`)),
+      (s.dialogs || []).map((d) => h("div", { class: "muted" }, `💬 ${d.type}: ${d.message}`)),
       s.error ? h("div", { class: "errbox" }, s.error) : null);
     [...thumbs.children].forEach((el, k) => el.classList.toggle("on", k === i));
     thumbs.children[i]?.scrollIntoView({ block: "nearest", inline: "center" });
@@ -351,7 +352,8 @@ async function projectView(slug) {
       label ? badge(label) : null, h("span", { class: "muted" }, `${st.filter((s) => s === "ok").length}/${st.length}`)),
       h("ul", { class: "steps" }, t.steps.map((s, si) =>
         h("li", { class: `st-${st[si]}` }, h("span", { class: "ico" }, ICON[st[si]]),
-          h("span", {}, s.name || `${s.type}${s.selector ? " · " + s.selector : s.url ? " · " + s.url : ""}`)))),
+          h("span", {}, s.name || `${s.type}${s.selector ? " · " + s.selector : s.url ? " · " + s.url : ""}`),
+          ((live.dialogs || {})[`${ti}-${si}`] || []).map((d) => h("span", { class: "muted", title: d.message }, ` 💬 ${d.type}: ${d.message.slice(0, 50)}`))))),
       err ? h("div", { class: "errbox" }, `Passo ${err.step_index + 1} (${err.type}): ${err.error}`, shotLink(slug, err.screenshot)) : null);
   }
 
@@ -365,7 +367,8 @@ async function projectView(slug) {
         live.source = ev.source || live.source; break;
       case "step_start": live.states[ev.test_index][ev.step_index] = "running"; live.done = ev.done;
         live.now = `${proj.tests[ev.test_index]?.name} › passo ${ev.step_index + 1}: ${ev.name}`; break;
-      case "step_ok": live.states[ev.test_index][ev.step_index] = "ok"; live.done = ev.done; break;
+      case "step_ok": live.states[ev.test_index][ev.step_index] = "ok"; live.done = ev.done;
+        if (ev.dialogs) (live.dialogs ||= {})[`${ev.test_index}-${ev.step_index}`] = ev.dialogs; break;
       case "step_fail": {
         const arr = live.states[ev.test_index];
         arr[ev.step_index] = "fail";
@@ -434,13 +437,17 @@ const STEP_TYPES = {
   save_session: { label: "Salvar sessão", f: [] },
   wait: { label: "Esperar (s)", f: ["wait_s"] },
   run_js: { label: "Executar JavaScript", f: ["value", "expect"] },
+  on_dialog: { label: "Responder alert/confirm", f: ["value", "expect"] },
+  assert_dialog: { label: "Validar alert/confirm", f: ["value"] },
 };
 const PLACEHOLDER = {
   selector: "#id, .classe, text=Entrar",
   url: "{{start_url}} ou https://…",
   value: { fill: "texto ou {{variavel}}", select: "texto ou valor da opção", press: "Enter (selector opcional)",
-    assert_text: "texto esperado", assert_url: "trecho da URL", run_js: "ExecutarClickMenu('MnuCalculo'); (aceita await/return)" },
+    assert_text: "texto esperado", assert_url: "trecho da URL", run_js: "ExecutarClickMenu('MnuCalculo'); (aceita await/return)",
+    on_dialog: "accept (aceitar) ou dismiss (recusar)", assert_dialog: "trecho da mensagem do alert" },
   expect: "retorno esperado (opcional)",
+  expectDialog: "texto a digitar no prompt (opcional)",
 };
 
 const blankProject = () => ({
@@ -645,7 +652,7 @@ async function editorView(slug) {
         return h("input", { type: "number", min: 0.1, step: 0.1, placeholder: "segundos", value: s.wait_s ?? "",
           oninput: (e) => { s.wait_s = e.target.value ? Number(e.target.value) : undefined; } });
       }
-      const ph = k === "value" ? PLACEHOLDER.value[s.type] || "valor" : PLACEHOLDER[k];
+      const ph = k === "value" ? PLACEHOLDER.value[s.type] || "valor" : (k === "expect" && s.type === "on_dialog" ? PLACEHOLDER.expectDialog : PLACEHOLDER[k]);
       return h("input", { type: "text", value: s[k] || "", placeholder: ph + (k === "selector" && s.type === "press" ? " (opcional)" : ""), oninput: bind(s, k) });
     };
     const first = meta.f[0], second = meta.f[1];
